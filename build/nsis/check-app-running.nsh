@@ -24,19 +24,23 @@ Var /GLOBAL omniWaitAttempt
   System::Call 'kernel32::SetEnvironmentVariable(t "OMNI_NSIS_INSTALL_DIR", t "$INSTDIR") i'
 !macroend
 
-# Sets ${_RETURN} to 1 only when PowerShell explicitly found a process. A
-# missing PowerShell, a WMI error or the timeout leaves it at 0: a guard that
-# could not answer must not block the installation.
+# Sets ${_RETURN} to 1 when PowerShell found a process, 0 when it explicitly
+# found none, and 2 when it could not answer. The @(...) wrapper makes .Count
+# work for a single match too. Only the initial probe treats 2 as fail-open;
+# after a process has been seen, 2 is not proof it closed.
 !macro _OMNI_APP_IS_RUNNING _RETURN
   ${If} $INSTDIR == ""
     # An empty path would make StartsWith('') match every process.
-    StrCpy ${_RETURN} 0
+    StrCpy ${_RETURN} 2
   ${Else}
-    nsExec::Exec /TIMEOUT=5000 `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$ErrorActionPreference = 'Stop'; $$root = $$env:OMNI_NSIS_INSTALL_DIR; if ([string]::IsNullOrEmpty($$root)) { exit 1 }; $$root = $$root.TrimEnd('\') + '\'; try { $$procs = @(Get-CimInstance -ClassName Win32_Process | Where-Object { ${_OMNI_PROCESS_FILTER} }); if ($$procs.Count -gt 0) { exit 0 } else { exit 1 } } catch { exit 1 }"`
+    nsExec::Exec /TIMEOUT=5000 `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$ErrorActionPreference = 'Stop'; $$root = $$env:OMNI_NSIS_INSTALL_DIR; if ([string]::IsNullOrEmpty($$root)) { exit 2 }; $$root = $$root.TrimEnd('\') + '\'; try { $$procs = @(Get-CimInstance -ClassName Win32_Process | Where-Object { ${_OMNI_PROCESS_FILTER} }); if ($$procs.Count -gt 0) { exit 0 } else { exit 3 } } catch { exit 2 }"`
     Pop $omniExecResult
-    StrCpy ${_RETURN} 0
     ${If} $omniExecResult == "0"
       StrCpy ${_RETURN} 1
+    ${ElseIf} $omniExecResult == "3"
+      StrCpy ${_RETURN} 0
+    ${Else}
+      StrCpy ${_RETURN} 2
     ${EndIf}
   ${EndIf}
 !macroend
@@ -45,10 +49,10 @@ Var /GLOBAL omniWaitAttempt
 # with live work the app hides to the tray, and the installer must abort instead
 # of destroying the transfer. The timeout only bounds a PowerShell that stops
 # answering; it does not turn the graceful close into a kill. The exit code is
-# kept so customCheckAppRunning can distinguish a failed request from a request
-# that ran but did not close the app.
+# kept so customCheckAppRunning can distinguish a completed request from a
+# failed one; a non-zero result is not proof the app closed.
 !macro _OMNI_STOP_APP
-  nsExec::Exec /TIMEOUT=5000 `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$ErrorActionPreference = 'Stop'; $$root = $$env:OMNI_NSIS_INSTALL_DIR; if ([string]::IsNullOrEmpty($$root)) { exit 1 }; $$root = $$root.TrimEnd('\') + '\'; try { Get-CimInstance -ClassName Win32_Process | Where-Object { ${_OMNI_PROCESS_FILTER} } | ForEach-Object { $$appProcess = Get-Process -Id $$_.ProcessId -ErrorAction SilentlyContinue; if ($$appProcess) { $$null = $$appProcess.CloseMainWindow() } } } catch { exit 1 }"`
+  nsExec::Exec /TIMEOUT=5000 `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$ErrorActionPreference = 'Stop'; $$root = $$env:OMNI_NSIS_INSTALL_DIR; if ([string]::IsNullOrEmpty($$root)) { exit 2 }; $$root = $$root.TrimEnd('\') + '\'; try { Get-CimInstance -ClassName Win32_Process | Where-Object { ${_OMNI_PROCESS_FILTER} } | ForEach-Object { $$appProcess = Get-Process -Id $$_.ProcessId -ErrorAction SilentlyContinue; if ($$appProcess) { $$null = $$appProcess.CloseMainWindow() } } } catch { exit 2 }"`
   Pop $omniStopResult
 !macroend
 
@@ -62,7 +66,9 @@ Var /GLOBAL omniWaitAttempt
 
   !insertmacro _OMNI_SET_INSTALL_DIR
   !insertmacro _OMNI_APP_IS_RUNNING $omniAppRunning
-  ${If} $omniAppRunning == 0
+  ${If} $omniAppRunning != 1
+    # Only this first probe may fail open: 0 means no process, 2 means
+    # PowerShell could not answer. A later unknown is not proof the app closed.
     Goto omni_check_done
   ${EndIf}
 
@@ -73,6 +79,8 @@ Var /GLOBAL omniWaitAttempt
     ${If} $omniAppRunning == 0
       Goto omni_check_done
     ${EndIf}
+    # 1 or 2: the app was already seen, so go on to the close path. An
+    # unknown answer must not be read as "it closed".
   ${EndIf}
 
   ${If} ${Silent}
@@ -85,12 +93,11 @@ Var /GLOBAL omniWaitAttempt
   omni_stop_app:
   DetailPrint "$(appClosing)"
   !insertmacro _OMNI_STOP_APP
-  ${If} $omniStopResult != "0"
-    # PowerShell could not ask the app to close. The guard is inconclusive:
-    # do not turn its own failure into an aborted installation.
-    Goto omni_check_done
+  # A failed request is not proof the app closed. Fall through to the bounded
+  # probes; only an explicit "no process" (0) lets the installation continue.
+  ${If} $omniStopResult == "0"
+    Sleep 500
   ${EndIf}
-  Sleep 500
 
   StrCpy $omniWaitAttempt 0
 
@@ -100,6 +107,7 @@ Var /GLOBAL omniWaitAttempt
     ${If} $omniAppRunning == 0
       Goto omni_check_done
     ${EndIf}
+    # 1 = still running; 2 = unknown. Neither is proof the app closed.
 
     # Four checks; the fourth aborts. Enough for a normal close, short enough
     # that a silent install does not hang. A live transfer keeps the app alive
