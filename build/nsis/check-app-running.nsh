@@ -14,16 +14,25 @@
 
 Var /GLOBAL omniAppRunning
 Var /GLOBAL omniExecResult
+Var /GLOBAL omniStopResult
 Var /GLOBAL omniWaitAttempt
 
-# Sets ${_RETURN} to 1 when at least one process runs from $INSTDIR, and to 0
-# otherwise. The @(...) wrapper makes .Count work for a single match too.
+# The install directory is handed to PowerShell through the environment instead
+# of being interpolated into a single-quoted string. A path such as
+# C:\Users\O'Brien\... would otherwise close the literal and make the check fail.
+!macro _OMNI_SET_INSTALL_DIR
+  System::Call 'kernel32::SetEnvironmentVariable(t "OMNI_NSIS_INSTALL_DIR", t "$INSTDIR") i'
+!macroend
+
+# Sets ${_RETURN} to 1 only when PowerShell explicitly found a process. A
+# missing PowerShell, a WMI error or the timeout leaves it at 0: a guard that
+# could not answer must not block the installation.
 !macro _OMNI_APP_IS_RUNNING _RETURN
   ${If} $INSTDIR == ""
     # An empty path would make StartsWith('') match every process.
     StrCpy ${_RETURN} 0
   ${Else}
-    nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$procs = @(Get-CimInstance -ClassName Win32_Process | Where-Object { ${_OMNI_PROCESS_FILTER} }); if ($$procs.Count -gt 0) { exit 0 } else { exit 1 }"`
+    nsExec::Exec /TIMEOUT=5000 `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$ErrorActionPreference = 'Stop'; $$root = $$env:OMNI_NSIS_INSTALL_DIR; if ([string]::IsNullOrEmpty($$root)) { exit 1 }; $$root = $$root.TrimEnd('\') + '\'; try { $$procs = @(Get-CimInstance -ClassName Win32_Process | Where-Object { ${_OMNI_PROCESS_FILTER} }); if ($$procs.Count -gt 0) { exit 0 } else { exit 1 } } catch { exit 1 }"`
     Pop $omniExecResult
     StrCpy ${_RETURN} 0
     ${If} $omniExecResult == "0"
@@ -34,19 +43,24 @@ Var /GLOBAL omniWaitAttempt
 
 # Asks the app to close through its main window. It never terminates a process:
 # with live work the app hides to the tray, and the installer must abort instead
-# of destroying the transfer.
+# of destroying the transfer. The timeout only bounds a PowerShell that stops
+# answering; it does not turn the graceful close into a kill. The exit code is
+# kept so customCheckAppRunning can distinguish a failed request from a request
+# that ran but did not close the app.
 !macro _OMNI_STOP_APP
-  nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Get-CimInstance -ClassName Win32_Process | Where-Object { ${_OMNI_PROCESS_FILTER} } | ForEach-Object { $$appProcess = Get-Process -Id $$_.ProcessId -ErrorAction SilentlyContinue; if ($$appProcess) { $$null = $$appProcess.CloseMainWindow() } }"`
-  Pop $omniExecResult
+  nsExec::Exec /TIMEOUT=5000 `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$ErrorActionPreference = 'Stop'; $$root = $$env:OMNI_NSIS_INSTALL_DIR; if ([string]::IsNullOrEmpty($$root)) { exit 1 }; $$root = $$root.TrimEnd('\') + '\'; try { Get-CimInstance -ClassName Win32_Process | Where-Object { ${_OMNI_PROCESS_FILTER} } | ForEach-Object { $$appProcess = Get-Process -Id $$_.ProcessId -ErrorAction SilentlyContinue; if ($$appProcess) { $$null = $$appProcess.CloseMainWindow() } } } catch { exit 1 }"`
+  Pop $omniStopResult
 !macroend
 
 !macro customCheckAppRunning
   # One process filter for the PowerShell calls below. It is defined at
   # insertion time because APP_EXECUTABLE_FILENAME comes from common.nsh, which
-  # is included after this file. The trailing backslash keeps a sibling
-  # directory such as "$INSTDIR-old" out.
-  !define /redef _OMNI_PROCESS_FILTER "$$_.Name -eq '${APP_EXECUTABLE_FILENAME}' -and $$_.Path -and $$_.Path.StartsWith('$INSTDIR\', [System.StringComparison]::CurrentCultureIgnoreCase)"
+  # is included after this file. The path is read from the environment at
+  # runtime; the trailing backslash keeps a sibling directory such as
+  # "$INSTDIR-old" out.
+  !define /redef _OMNI_PROCESS_FILTER "$$_.Name -eq '${APP_EXECUTABLE_FILENAME}' -and $$_.Path -and $$_.Path.StartsWith($$root, [System.StringComparison]::CurrentCultureIgnoreCase)"
 
+  !insertmacro _OMNI_SET_INSTALL_DIR
   !insertmacro _OMNI_APP_IS_RUNNING $omniAppRunning
   ${If} $omniAppRunning == 0
     Goto omni_check_done
@@ -71,6 +85,11 @@ Var /GLOBAL omniWaitAttempt
   omni_stop_app:
   DetailPrint "$(appClosing)"
   !insertmacro _OMNI_STOP_APP
+  ${If} $omniStopResult != "0"
+    # PowerShell could not ask the app to close. The guard is inconclusive:
+    # do not turn its own failure into an aborted installation.
+    Goto omni_check_done
+  ${EndIf}
   Sleep 500
 
   StrCpy $omniWaitAttempt 0
