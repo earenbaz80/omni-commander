@@ -46,7 +46,7 @@ interface HeaderMenuBarProps {
   onSetTheme: (themeId: ThemeId) => void;
   onSetLang: (lang: LanguageCode) => void;
   onResetDefaults: () => void;
-  // Controls for frameless Electron/Tauri windows (optional in browser)
+  // Controls for the frameless Electron window (optional in a browser)
   onMinimizeWindow?: () => void;
   onMaximizeWindow?: () => void;
   onCloseWindow?: () => void;
