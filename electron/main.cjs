@@ -14,6 +14,7 @@ const {
 const path = require('node:path');
 const fs = require('node:fs');
 const { launchElevated } = require('./elevation.cjs');
+const { launchAsUser } = require('./deElevate.cjs');
 const { appendLogSync } = require('../server/scratch.cjs');
 const { logShutdown, noteQuitReason, registerExitLog } = require('./shutdownLog.cjs');
 const crypto = require('node:crypto');
@@ -953,7 +954,12 @@ ipcMain.handle('app:relaunch-admin', async () => {
     // means it was not. A timer cannot stand in for that answer -- the old
     // four-second "ok" quit this window while the prompt was still open, so
     // cancelling looked like a successful restart and no reason was shown.
-    const result = await launchElevated({ elevatePath, target, log });
+    // The elevated copy is started with Chromium's sandbox off. On Windows an
+    // elevated Electron process can fail to start its renderer here -- the window
+    // stays black while the process lives on -- and the renderer's sandbox is what
+    // fails under the elevated token. The renderer only loads this app's own
+    // document, and the process already holds administrator rights.
+    const result = await launchElevated({ elevatePath, target, args: ['--no-sandbox'], log });
 
     log(`outcome=${result.ok ? 'ok' : result.reason}`);
     if (!result.ok) return result;
@@ -966,5 +972,34 @@ ipcMain.handle('app:relaunch-admin', async () => {
   // The elevated instance starts its own file server, so this one steps aside
   // once the replacement is confirmed running.
   setTimeout(() => app.exit(0), 400);
+  return { ok: true };
+});
+
+// The way back: an elevated process cannot drop its own token, so Explorer --
+// which runs as the logged-in user -- starts the app again. Explorer answering
+// is enough for this window to step aside; the new copy reports its own rights.
+ipcMain.handle('app:relaunch-user', async () => {
+  if (process.platform !== 'win32') return { ok: false, reason: 'unsupported' };
+  // In development the executable is Electron itself, which needs the app path
+  // as an argument Explorer cannot be given here. The packaged build is the one
+  // that asked for a user mode.
+  if (!app.isPackaged) return { ok: false, reason: 'unsupported' };
+  const target = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+  const log = (message) => appendLogSync('omnicommander-relaunch.log', `${new Date().toISOString()} ${message}`);
+  log(`user-mode target=${target} portable=${process.env.PORTABLE_EXECUTABLE_FILE || 'unset'}`);
+
+  try {
+    const result = await launchAsUser({ target, log });
+    log(`user-mode outcome=${result.ok ? 'ok' : result.reason}`);
+    if (!result.ok) return result;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'launch failed';
+    log(`user-mode error ${message}`);
+    return { ok: false, reason: message };
+  }
+
+  // Explorer may need a moment to resolve the target before this process goes
+  // away; the new instance extracts and starts on its own after that.
+  setTimeout(() => app.exit(0), 600);
   return { ok: true };
 });

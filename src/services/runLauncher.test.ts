@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, it, expect } from 'vitest';
 import {
   RUN_FAVORITES_LIMIT,
+  isRunnableTarget,
   loadRunFavorites,
   moveRunFavorite,
   rememberRunTarget,
@@ -46,6 +47,34 @@ const storage = (initial?: string) => {
     read: () => value,
   };
 };
+
+describe('recognising what the box can start', () => {
+  it.each([
+    'C:\\Tools\\app.exe',
+    'C:\\Tools\\app.EXE --silent',
+    '"C:\\Program Files\\App\\app.exe" /background',
+    'C:\\Tools\\setup.msi',
+    'C:\\Tools\\shortcut.lnk',
+    'services.msc',
+    'C:\\Tools\\run.bat',
+    'notepad.exe',
+  ])('treats %s as a process to start, not a document to open', (line) => {
+    expect(isRunnableTarget(line)).toBe(true);
+  });
+
+  it.each([
+    'C:\\notas.txt',
+    'C:\\Users',
+    '"C:\\Mis documentos"',
+    'google chrome',
+    'cmd /c dir',
+    'https://example.com/app.exe',
+    '.exe',
+    '',
+  ])('leaves %s on the open path', (line) => {
+    expect(isRunnableTarget(line)).toBe(false);
+  });
+});
 
 describe('run favourites', () => {
   it('pins a target at the front of the list', () => {

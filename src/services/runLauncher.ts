@@ -1,6 +1,7 @@
 import { API_BASE } from './apiBase';
 import { fetchWithRetry } from '../utils/fetchWithRetry';
 import { pathIdentity } from './platform';
+import { RUNNABLE_EXTENSIONS } from './fileOpenRules';
 import type { TranslationKey } from '../i18n/translations';
 
 /**
@@ -77,6 +78,52 @@ export async function fetchRunSuggestions(query: string): Promise<RunSuggestion[
 
 export type RunResult =
   { kind: 'folder'; path: string } | { kind: 'opened'; target: string } | { kind: 'error'; reason: RunFailure };
+
+/**
+ * The first token of a typed line, with its quotes removed.
+ *
+ * The Run box has to decide what the line names before the server answers, so
+ * this is the small amount of Windows quoting it needs: a quoted path keeps its
+ * spaces, and an unquoted one ends at the first space.
+ */
+function firstRunToken(target: string): string {
+  const line = target.trim();
+  if (!line) return '';
+  if (line.startsWith('"')) {
+    const close = line.indexOf('"', 1);
+    return close === -1 ? line.slice(1) : line.slice(1, close);
+  }
+  return line.split(/\s+/)[0];
+}
+
+/**
+ * True when a line names a program, script or shell target the host executes.
+ *
+ * Those are handed to `/api/run` directly instead of `/api/open`. The open route
+ * returns as soon as ShellExecute has been asked, which on an `.exe` can happen
+ * while Windows has still not started it -- and then the box reports a launch
+ * that never happened. The run route spawns the process itself and can report
+ * the real failure.
+ */
+export function isRunnableTarget(target: string): boolean {
+  const token = firstRunToken(target);
+  // A URL with a program-like extension is still a destination, and a drive
+  // letter is not a scheme: `C:` has one letter in front of the colon.
+  const scheme = /^[a-z][a-z0-9+.-]*:/i.test(token);
+  const windowsDrive = /^[a-z]:/i.test(token);
+  if (scheme && !windowsDrive) return false;
+  const dot = token.lastIndexOf('.');
+  if (dot <= 0 || dot === token.length - 1) return false;
+  return RUNNABLE_EXTENSIONS.includes(token.slice(dot + 1).toUpperCase());
+}
+
+/**
+ * Quotes one path for the Run box's line splitter. `/api/run` takes a command
+ * line, so a path with a space in it has to arrive as one quoted token; a file
+ * name cannot contain a double quote on Windows, but doubling one costs nothing
+ * and keeps the helper safe if that rule ever changes.
+ */
+export const quoteRunTarget = (target: string): string => `"${target.replace(/"/g, '""')}"`;
 
 /** Route status to the reason the dialog words its message with. */
 const STATUS_REASONS: Record<number, RunFailure> = {

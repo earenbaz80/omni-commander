@@ -74,11 +74,12 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "OmniCommander Pro"
+      "shortcutName": "OmniCommander Pro",
+      "include": "nsis/check-app-running.nsh"
     }
   },
   "private": true,
-  "version": "1.0.55",
+  "version": "1.0.58",
   "type": "module",
   "main": "electron/main.cjs",
   "engines": {
@@ -103,6 +104,7 @@
     "test:counts": "node scripts/test-counts.cjs",
     "test:coverage": "vitest run --coverage",
     "test:server:coverage": "node scripts/server-coverage.mjs",
+    "verify:image-surfaces": "node scripts/verify-image-surfaces.mjs",
     "check:links": "node scripts/check-links.cjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

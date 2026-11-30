@@ -63,17 +63,18 @@ export default function App() {
   const [hoveredItem, setHoveredItem] = useState<FileItem | null>(null);
   const [hoverPos, setHoverPos] = useState({ x: 0, y: 0 });
 
-  // Real elevation and the one way to change it (an elevated relaunch).
-  const { isElevated, requestElevation: requestElevatedRestart } = useElevation();
+  // Real elevation and the two directions that change it: an elevated relaunch,
+  // and Explorer to come back to the logged-in user's token.
+  const { isElevated, requestElevation: requestElevatedRestart, relaunchAsUser } = useElevation();
   // A refused UAC leaves this window running, so the reason cannot stay inside
   // the IPC answer: the info drawer and the shell only ask, they have nowhere
-  // to print it. One notice here covers both.
+  // to print it. One notice here covers both directions.
   const [elevationFailure, setElevationFailure] = useState<ElevationResult | null>(null);
   const requestElevation = useCallback(async () => {
     setElevationFailure(null);
-    const result = await requestElevatedRestart();
+    const result = isElevated ? await relaunchAsUser() : await requestElevatedRestart();
     if (result && !result.ok) setElevationFailure(result);
-  }, [requestElevatedRestart]);
+  }, [isElevated, relaunchAsUser, requestElevatedRestart]);
 
   // Quick Search state (Type-to-jump)
   const [quickSearchQuery, setQuickSearchQuery] = useState<string>('');

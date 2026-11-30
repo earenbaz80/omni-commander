@@ -15,6 +15,8 @@ export interface ElectronBridge {
   apiToken?: string;
   /** UAC restarts the process, so refusing is a normal answer rather than a throw. */
   relaunchAsAdmin?: () => Promise<ElevationResult>;
+  /** Restarts through Explorer, which starts the app with the logged-in user's token. */
+  relaunchAsUser?: () => Promise<ElevationResult>;
   /** Hands a URL to the shell: the app blocks navigation out of its window. */
   openExternal?: (url: string) => Promise<unknown>;
   /**

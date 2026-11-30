@@ -109,6 +109,20 @@ describe('RunLauncher', () => {
     expect(onNavigate).not.toHaveBeenCalled();
   });
 
+  it('starts an executable itself instead of letting the shell report it opened', async () => {
+    runCommand.mockResolvedValue({ kind: 'launched', argv: ['C:\\Tools\\app.exe', '--silent'] });
+    renderLauncher();
+
+    const input = openBox();
+    fireEvent.change(input, { target: { value: 'C:\\Tools\\app.exe --silent' } });
+    fireEvent.submit(input.closest('form')!);
+
+    await waitFor(() => expect(runCommand).toHaveBeenCalledWith('C:\\Tools\\app.exe --silent'));
+    // Opening first is what made an unsigned program look started when it was not.
+    expect(openRunTarget).not.toHaveBeenCalled();
+    await waitFor(() => expect(input.value).toBe(''));
+  });
+
   it('starts a program on that same Enter, with no card in between', async () => {
     openRunTarget.mockResolvedValue({ kind: 'error', reason: 'unsupported-target' });
     runCommand.mockResolvedValue({ kind: 'launched', argv: ['notepad'] });

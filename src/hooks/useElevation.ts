@@ -3,7 +3,7 @@ import { fetchSystemStats } from '../services/systemStats';
 import type { ElevationResult } from '../types/electronBridge';
 
 /**
- * Whether this process really runs elevated, and the one way to change that.
+ * Whether this process really runs elevated, and the ways to change that.
  *
  * The info drawer used to toggle a boolean that changed nothing about the
  * process: it printed rights the window did not have. The answer now comes from
@@ -22,6 +22,12 @@ export interface Elevation {
    * the caller needs it to explain why this window is still here.
    */
   requestElevation: () => Promise<ElevationResult | undefined>;
+  /**
+   * Restarts through Explorer, which starts the app with the logged-in user's
+   * token. Only an elevated process needs it, and the reason is reported the
+   * same way as a refused UAC prompt.
+   */
+  relaunchAsUser: () => Promise<ElevationResult | undefined>;
 }
 
 export function useElevation(): Elevation {
@@ -52,5 +58,20 @@ export function useElevation(): Elevation {
     }
   }, []);
 
-  return { isElevated, requestElevation };
+  /** Ask Explorer for an unelevated restart; only meaningful when this process is elevated. */
+  const relaunchAsUser = useCallback(async (): Promise<ElevationResult | undefined> => {
+    const bridge = window.electronAPI;
+    if (typeof bridge?.relaunchAsUser !== 'function') return { ok: false, reason: 'unsupported' };
+    try {
+      return await bridge.relaunchAsUser();
+    } catch (error) {
+      return {
+        ok: false,
+        reason: 'spawn-failed',
+        detail: error instanceof Error ? error.message : String(error),
+      };
+    }
+  }, []);
+
+  return { isElevated, requestElevation, relaunchAsUser };
 }

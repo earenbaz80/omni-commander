@@ -8,6 +8,7 @@ import {
   RunFailure,
   RunSuggestion,
   fetchRunSuggestions,
+  isRunnableTarget,
   loadRunFavorites,
   loadRunHistory,
   moveRunFavorite,
@@ -44,6 +45,8 @@ interface RunLauncherProps {
  *
  * - a folder navigates the active panel (a file manager should not open a second
  *   Explorer window for a path it is already showing);
+ * - an executable, script, shortcut or installer is started directly, so its
+ *   success means the process exists and not merely that the shell was asked;
  * - a document or a system destination is handed to the shell;
  * - anything else is a program, and it starts on that same Enter. The server
  *   still resolves the line before spawning it, so a name this machine does not
@@ -335,6 +338,14 @@ export const RunLauncher: React.FC<RunLauncherProps> = ({
     // should navigate, and Windows' UAC prompt is the confirmation anyway.
     if (options?.elevated) {
       await launchProgram(target, true);
+      return;
+    }
+
+    // An executable is started, not opened. Asking the shell first is what made
+    // an unsigned program look launched while no window had appeared: the opener
+    // answers once it has handed the file over, not once the process exists.
+    if (isRunnableTarget(target)) {
+      await launchProgram(target, false);
       return;
     }
 

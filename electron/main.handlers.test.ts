@@ -99,4 +99,10 @@ describe('main IPC handlers without an app window', () => {
     const result = await call('app:relaunch-admin');
     expect(result).toMatchObject({ ok: false });
   });
+
+  it('offers no user-mode restart when the app is not packaged', async () => {
+    // In development the executable is Electron itself, which Explorer cannot
+    // start without the app path; the button explains that instead of quitting.
+    expect(await call('app:relaunch-user')).toEqual({ ok: false, reason: 'unsupported' });
+  });
 });
