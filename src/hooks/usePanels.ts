@@ -15,7 +15,7 @@ import {
 import { tGlobal } from '../i18n/translations';
 import { ARCHIVE_EXTENSIONS } from '../services/archiveBackend';
 import { RUNNABLE_EXTENSIONS } from '../services/fileOpenRules';
-import { currentPlatformInfo } from '../services/platform';
+import { currentPlatformInfo, driveForPath } from '../services/platform';
 import { quoteRunTarget, runCommand, RUN_FAILURE_KEYS } from '../services/runLauncher';
 import { archiveLevelOf } from '../services/archivePath';
 import { matchesPanelFilter } from '../utils/panelFilter';
@@ -306,6 +306,12 @@ export function usePanels(deps: PanelDeps) {
       // If we have currentArchiveRoot but newPath doesn't start with it, we're leaving the archive
       // newArchiveRoot and newVirtualPath remain undefined (clearing archive state)
 
+      // A path can name another volume: the Ejecutar box and the folder tree
+      // both hand one straight to this function. Keeping the old driveId then
+      // loads the new path against the old root, which comes back empty. The
+      // most specific root that contains the path is the drive that can list it.
+      const nextDriveId = driveForPath(drives, newPath)?.id;
+
       const targetSet = panelSide === 'left' ? setLeftPanel : setRightPanel;
       targetSet((p) => ({
         ...p,
@@ -314,6 +320,7 @@ export function usePanels(deps: PanelDeps) {
           const newHistory = [...tab.history.slice(0, tab.historyIndex + 1), newPath];
           return {
             ...tab,
+            driveId: nextDriveId ?? tab.driveId,
             currentPath: newPath,
             history: newHistory,
             historyIndex: newHistory.length - 1,
@@ -326,7 +333,7 @@ export function usePanels(deps: PanelDeps) {
         }),
       }));
     },
-    [checkFolderPasswordProtection, setLeftPanel, setRightPanel, leftPanel, rightPanel],
+    [checkFolderPasswordProtection, drives, setLeftPanel, setRightPanel, leftPanel, rightPanel],
   );
 
   // Multi-Tab management
@@ -451,6 +458,9 @@ export function usePanels(deps: PanelDeps) {
       const targetPath = tab.history[newIdx];
       if (checkFolderPasswordProtection(panelSide, targetPath)) return;
 
+      // Stepping back across volumes is the same entrance as typing the path:
+      // the tab has to address the drive that owns the destination.
+      const nextDriveId = driveForPath(drives, targetPath)?.id;
       const targetSet = panelSide === 'left' ? setLeftPanel : setRightPanel;
       targetSet((p) => ({
         ...p,
@@ -458,6 +468,7 @@ export function usePanels(deps: PanelDeps) {
           if (current.id !== p.activeTabId) return current;
           return {
             ...current,
+            driveId: nextDriveId ?? current.driveId,
             currentPath: targetPath,
             historyIndex: newIdx,
             selectedIds: [],
@@ -466,7 +477,7 @@ export function usePanels(deps: PanelDeps) {
         }),
       }));
     },
-    [leftTab, rightTab, checkFolderPasswordProtection, setLeftPanel, setRightPanel],
+    [leftTab, rightTab, drives, checkFolderPasswordProtection, setLeftPanel, setRightPanel],
   );
 
   const handleGoBack = useCallback((panelSide: 'left' | 'right') => stepHistory(panelSide, -1), [stepHistory]);

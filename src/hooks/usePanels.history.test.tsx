@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { usePanels } from './usePanels';
-import type { FolderPasswordRecord, UserSettings } from '../types';
+import type { Drive, FolderPasswordRecord, UserSettings } from '../types';
 
 /**
  * Back and forward are entrances too.
@@ -22,8 +22,8 @@ const record: FolderPasswordRecord = { salt: 'c2FsdA==', hash: 'aGFzaA==' };
 const settingsWith = (protectedFolders: Record<string, FolderPasswordRecord>) =>
   ({ protectedFolders }) as unknown as UserSettings;
 
-const makeDeps = (protectedFolders: Record<string, FolderPasswordRecord> = {}) => ({
-  drives: [],
+const makeDeps = (protectedFolders: Record<string, FolderPasswordRecord> = {}, drives: Drive[] = []) => ({
+  drives,
   settings: settingsWith(protectedFolders),
   activePanel: 'left' as const,
   activeModal: null,
@@ -43,8 +43,8 @@ const makeDeps = (protectedFolders: Record<string, FolderPasswordRecord> = {}) =
  * One harness whose setters keep their identity across rerenders, so asserting
  * on them after a rerender still reads what the hook actually called.
  */
-const withHistory = (paths: string[]) => {
-  const deps = makeDeps();
+const withHistory = (paths: string[], drives: Drive[] = []) => {
+  const deps = makeDeps({}, drives);
   const { result, rerender } = renderHook((props: ReturnType<typeof makeDeps>) => usePanels(props), {
     initialProps: deps,
   });
@@ -93,6 +93,25 @@ describe('usePanels history', () => {
     act(() => result.current.handleGoForward('left'));
     expect(result.current.currentActiveTab.currentPath).toBe(SUB);
     expect(result.current.currentActiveTab.historyIndex).toBe(2);
+  });
+
+  it('addresses the drive a typed path belongs to, in both directions', () => {
+    // The Ejecutar box and the tree hand a path from any volume to the same
+    // navigation entry. The tab used to keep the old drive, so the new folder
+    // was listed against the old root and came back empty.
+    const drives = [
+      { id: 'real_C', root: 'C:\\' },
+      { id: 'real_G', root: 'G:\\' },
+    ] as Drive[];
+    const { result } = withHistory(['C:\\Other'], drives);
+
+    act(() => result.current.handleNavigate('left', 'G:\\Proyectos'));
+    expect(result.current.currentActiveTab.currentPath).toBe('G:\\Proyectos');
+    expect(result.current.currentActiveTab.driveId).toBe('real_G');
+
+    act(() => result.current.handleGoBack('left'));
+    expect(result.current.currentActiveTab.currentPath).toBe('C:\\Other');
+    expect(result.current.currentActiveTab.driveId).toBe('real_C');
   });
 
   it('does not step past either end of the history', () => {
