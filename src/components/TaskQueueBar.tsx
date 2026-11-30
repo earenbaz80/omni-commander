@@ -152,8 +152,7 @@ export const TaskQueueBar: React.FC<TaskQueueBarProps> = ({ onOpenTasksModal, la
             percent={topTask.progress}
             theme={theme}
             status={topTask.status}
-            cells={20}
-            className="text-[14px]"
+            className="text-[14px] w-full"
           />
 
           {(topTask.status === 'running' || topTask.status === 'paused') && (
