@@ -69,28 +69,29 @@ Hay variables que pone el propio proceso y no se configuran a mano: `OMNI_SESSIO
 
 ## Comandos
 
-| Comando                    | Qué hace                                                                                   |
-| -------------------------- | ------------------------------------------------------------------------------------------ |
-| `npm run dev`              | Vite en el puerto 3000 (`strictPort`: falla si está ocupado).                              |
-| `npm run server`           | Servidor Express local que habla con el sistema de archivos.                               |
-| `npm run build`            | Build de producción en `dist/`.                                                            |
-| `npm run preview`          | Sirve el contenido de `dist/`.                                                             |
-| `npm run clean`            | Borra `dist/` y `dev-dist/`.                                                               |
-| `npm run electron:dev`     | Abre el shell de Electron sobre el proyecto.                                               |
-| `npm run build:electron`   | Build de Vite para Electron.                                                               |
-| `npm run electron:build`   | Build + `electron-builder`; Windows, AppImage y `.deb` en `release/`.                      |
-| `npm test`                 | Suite unitaria (Vitest).                                                                   |
-| `npm run test:e2e`         | Playwright; arranca `dev` y `server` en puertos que pide al sistema, y los para al acabar. |
-| `npm run test:counts`      | Reescribe el recuento de la suite y el commit medido en la nota (`--doc`, `--write`).      |
-| `npm run lint`             | `tsc --noEmit` (tipos).                                                                    |
-| `npm run lint:eslint`      | ESLint sobre `src` con `--max-warnings 0`.                                                 |
-| `npm run typecheck:strict` | Tipos con `strict` y avisos de código muerto, que el tsconfig base no activa.              |
-| `npm run check:links`      | Falla si un enlace relativo o un ancla de la documentación no resuelve.                    |
-| `npm run format`           | Prettier sobre todo el repositorio, escribiendo.                                           |
-| `npm run format:check`     | Prettier en modo comprobación (la compuerta del CI).                                       |
-| `npm run storybook`        | Storybook en el puerto 6006.                                                               |
-| `npm run build-storybook`  | Build estático de Storybook.                                                               |
-| `npm run prepare`          | Instala los hooks de Git; lo lanza `npm install` solo.                                     |
+| Comando                         | Qué hace                                                                                               |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `npm run dev`                   | Vite en el puerto 3000 (`strictPort`: falla si está ocupado).                                          |
+| `npm run server`                | Servidor Express local que habla con el sistema de archivos.                                           |
+| `npm run build`                 | Build de producción en `dist/`.                                                                        |
+| `npm run preview`               | Sirve el contenido de `dist/`.                                                                         |
+| `npm run clean`                 | Borra `dist/` y `dev-dist/`.                                                                           |
+| `npm run electron:dev`          | Abre el shell de Electron sobre el proyecto.                                                           |
+| `npm run build:electron`        | Build de Vite para Electron.                                                                           |
+| `npm run electron:build`        | Build + `electron-builder`; Windows, AppImage y `.deb` en `release/`.                                  |
+| `npm test`                      | Suite unitaria (Vitest).                                                                               |
+| `npm run test:e2e`              | Playwright; arranca `dev` y `server` en puertos que pide al sistema, y los para al acabar.             |
+| `npm run test:counts`           | Reescribe el recuento de la suite y el commit medido en la nota (`--doc`, `--write`).                  |
+| `npm run verify:image-surfaces` | Cinco pasadas de miniaturas, visor, bytes y CSP contra la app empaquetada (`--app` o `OMNI_APP_PATH`). |
+| `npm run lint`                  | `tsc --noEmit` (tipos).                                                                                |
+| `npm run lint:eslint`           | ESLint sobre `src` con `--max-warnings 0`.                                                             |
+| `npm run typecheck:strict`      | Tipos con `strict` y avisos de código muerto, que el tsconfig base no activa.                          |
+| `npm run check:links`           | Falla si un enlace relativo o un ancla de la documentación no resuelve.                                |
+| `npm run format`                | Prettier sobre todo el repositorio, escribiendo.                                                       |
+| `npm run format:check`          | Prettier en modo comprobación (la compuerta del CI).                                                   |
+| `npm run storybook`             | Storybook en el puerto 6006.                                                                           |
+| `npm run build-storybook`       | Build estático de Storybook.                                                                           |
+| `npm run prepare`               | Instala los hooks de Git; lo lanza `npm install` solo.                                                 |
 
 ### Puertos de la suite e2e
 

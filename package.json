@@ -104,6 +104,7 @@
     "test:counts": "node scripts/test-counts.cjs",
     "test:coverage": "vitest run --coverage",
     "test:server:coverage": "node scripts/server-coverage.mjs",
+    "verify:image-surfaces": "node scripts/verify-image-surfaces.mjs",
     "check:links": "node scripts/check-links.cjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
