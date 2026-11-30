@@ -850,8 +850,6 @@ export const en = {
   transferUnfold: 'Unfold',
   transferColTask: 'Task',
   transferColSize: 'Size',
-  transferColStatus: 'Status',
-  transferColTime: 'Time',
   transferColError: 'Error',
   transferLogEmpty: 'No errors yet',
   transferLogClear: 'Clear log',

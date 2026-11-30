@@ -854,8 +854,6 @@ export const es = {
   transferUnfold: 'Desplegar',
   transferColTask: 'Tarea',
   transferColSize: 'Tamaño',
-  transferColStatus: 'Estado',
-  transferColTime: 'Hora',
   transferColError: 'Error',
   transferLogEmpty: 'Todavía no hay errores',
   transferLogClear: 'Limpiar registro',

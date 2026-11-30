@@ -822,8 +822,6 @@ export const pt = {
   transferUnfold: 'Expandir',
   transferColTask: 'Tarefa',
   transferColSize: 'Tamanho',
-  transferColStatus: 'Estado',
-  transferColTime: 'Hora',
   transferColError: 'Erro',
   transferLogEmpty: 'Nenhum erro ainda',
   transferLogClear: 'Limpar registro',

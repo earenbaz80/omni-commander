@@ -829,8 +829,6 @@ export const de = {
   transferUnfold: 'Ausklappen',
   transferColTask: 'Aufgabe',
   transferColSize: 'Größe',
-  transferColStatus: 'Status',
-  transferColTime: 'Zeit',
   transferColError: 'Fehler',
   transferLogEmpty: 'Noch keine Fehler',
   transferLogClear: 'Protokoll leeren',

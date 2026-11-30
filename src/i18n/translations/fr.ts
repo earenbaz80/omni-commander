@@ -831,8 +831,6 @@ export const fr = {
   transferUnfold: 'Déplier',
   transferColTask: 'Tâche',
   transferColSize: 'Taille',
-  transferColStatus: 'État',
-  transferColTime: 'Heure',
   transferColError: 'Erreur',
   transferLogEmpty: "Aucune erreur pour l'instant",
   transferLogClear: 'Effacer le journal',

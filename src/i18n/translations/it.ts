@@ -824,8 +824,6 @@ export const it = {
   transferUnfold: 'Espandi',
   transferColTask: 'Attività',
   transferColSize: 'Dimensione',
-  transferColStatus: 'Stato',
-  transferColTime: 'Ora',
   transferColError: 'Errore',
   transferLogEmpty: 'Nessun errore finora',
   transferLogClear: 'Cancella registro',

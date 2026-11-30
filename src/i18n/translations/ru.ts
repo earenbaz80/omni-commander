@@ -825,8 +825,6 @@ export const ru = {
   transferUnfold: 'Развернуть',
   transferColTask: 'Задача',
   transferColSize: 'Размер',
-  transferColStatus: 'Состояние',
-  transferColTime: 'Время',
   transferColError: 'Ошибка',
   transferLogEmpty: 'Ошибок пока нет',
   transferLogClear: 'Очистить журнал',
