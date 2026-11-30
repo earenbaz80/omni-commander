@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   maximizeWindow: () => ipcRenderer.invoke('window:maximize'),
   closeWindow: () => ipcRenderer.invoke('window:close'),
   relaunchAsAdmin: () => ipcRenderer.invoke('app:relaunch-admin'),
+  relaunchAsUser: () => ipcRenderer.invoke('app:relaunch-user'),
   // Tray bridge: the renderer reports what is running, and receives
   // pause/resume/cancel when the user picks one of those from the tray menu.
   updateTrayState: (state) => ipcRenderer.send('tray:state', state),

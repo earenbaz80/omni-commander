@@ -14,8 +14,9 @@ const { ERROR_CANCELLED, launchElevated } = require('./elevation.cjs') as {
   launchElevated: (options: {
     elevatePath: string;
     target: string;
+    args?: string[];
     log?: (message: string) => void;
-    spawnImpl?: () => EventEmitter;
+    spawnImpl?: (file?: string, args?: string[]) => EventEmitter;
   }) => Promise<{ ok: boolean; reason?: string; detail?: string }>;
 };
 
@@ -36,6 +37,25 @@ describe('launchElevated', () => {
 
     child.emit('exit', 0, null);
     await expect(answer).resolves.toEqual({ ok: true });
+  });
+
+  it('passes switches to the app after the executable, as elevate.exe expects', async () => {
+    const child = new EventEmitter();
+    let seen: { file?: string; args?: string[] } = {};
+    const answer = launchElevated({
+      elevatePath: 'elevate.exe',
+      target: 'OmniCommander.exe',
+      args: ['--no-sandbox'],
+      spawnImpl: (file, args) => {
+        seen = { file, args };
+        return child;
+      },
+    });
+
+    child.emit('exit', 0, null);
+
+    await expect(answer).resolves.toEqual({ ok: true });
+    expect(seen).toEqual({ file: 'elevate.exe', args: ['OmniCommander.exe', '--no-sandbox'] });
   });
 
   it('reports a cancelled consent prompt instead of a restart', async () => {
