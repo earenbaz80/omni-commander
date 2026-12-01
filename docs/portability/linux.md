@@ -228,10 +228,16 @@ unidades y montajes.
   documentos locales; `a11y.axe` pide una pestaña nueva que el puerto de
   depuración de Electron no abre; y `settings-updates` intercepta el feed de
   actualización desde la página, pero en el paquete ese feed vive en el proceso
-  principal. La corrida de Linux recoge los 87 casos restantes: 22 se ejecutan y
-  los otros 65 se declaran omitidos por ser de Windows (`ipconfig`, `tasklist`,
-  los `.lnk`), y los 22 pasan contra el paquete; en Windows, la misma corrida
-  deja 87 de 87. El AppImage se descomprime una vez (`--appimage-extract`) en
+  principal. La corrida de Linux recoge los 87 casos restantes: 21 se ejecutan y
+  los otros 66 se declaran omitidos, la mayoría por ser de Windows (`ipconfig`,
+  `tasklist`, los `.lnk`) y uno porque pide un menú que este host no dibuja —
+  `cleanup-dialog` recorre los temporales del sistema y el resto de sus carpetas,
+  y en Linux el menú de limpieza sólo ofrece la propia, sin «Temporales de
+  Windows» ni «Prefetch (Windows)»; ese salto no lo decide `capabilities.cleanup`,
+  que sólo dice si el host implementa el comando, sino el propio menú, que el spec
+  lee antes de recorrerlo—. Los 21 pasan contra el paquete; en Windows, la misma
+  corrida deja 87 de 87. El recuento depende así de lo que el host dibuja y no de
+  una capacidad que no responde por las carpetas. El AppImage se descomprime una vez (`--appimage-extract`) en
   lugar de una por test: cada arranque del runtime deja una copia entera en
   `/tmp`, y las copias de noventa arranques llenaron el disco del runner. La
   suite completa de `linux-portability.yml` es un gate bloqueante desde
