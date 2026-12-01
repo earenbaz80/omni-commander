@@ -233,6 +233,13 @@ export function usePanels(deps: PanelDeps) {
 
   const leftTab = leftPanel.tabs.find((t) => t.id === leftPanel.activeTabId) || leftPanel.tabs[0];
   const rightTab = rightPanel.tabs.find((t) => t.id === rightPanel.activeTabId) || rightPanel.tabs[0];
+  // A pane's drive comes from that pane's tab, never from which side has the
+  // focus. Feeding both panes from `currentActiveDrive`/`currentInactiveDrive`
+  // wired the left side to whatever was active, so with the right pane on D:\
+  // its path bar drew C:\ while the list showed D:, and the left bar showed the
+  // right pane's volume. These two follow the tab each pane is showing.
+  const leftDrive = drives.find((d) => d.id === leftTab.driveId) || emptyDrive;
+  const rightDrive = drives.find((d) => d.id === rightTab.driveId) || emptyDrive;
 
   const leftItems = useMemo(() => getPanelItems(leftTab), [getPanelItems, leftTab, fsTick]);
   const rightItems = useMemo(() => getPanelItems(rightTab), [getPanelItems, rightTab, fsTick]);
@@ -693,6 +700,8 @@ export function usePanels(deps: PanelDeps) {
     currentInactiveTab,
     currentActiveDrive,
     currentInactiveDrive,
+    leftDrive,
+    rightDrive,
     leftTab,
     rightTab,
     leftItems,
