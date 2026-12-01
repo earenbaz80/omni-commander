@@ -133,11 +133,13 @@ jobs:
           fi
           exit "$status"
 
-      # The smoke above proves the window boots and lists a mount. These four
+      # The smoke above proves the window boots and lists a mount. These three
       # cases ask whether the package can be used at all -- a folder opened, a
-      # file copied between the panels, one file deleted for good and another
-      # sent to the trash and restored -- because the listing never touches the
-      # keyboard engine, the transfer queue or the server's delete.
+      # file copied between the panels and one file deleted for good -- because
+      # the listing never touches the keyboard engine, the transfer queue or the
+      # server's delete. The other half of that delete, the trash entry and the
+      # restore built from its `.trashinfo`, is `e2e/trash-restore.spec.ts`, which
+      # the suite run below drives against the same package.
       - name: Run the packaged AppImage's interaction cases under Xvfb
         timeout-minutes: 10
         shell: bash
@@ -164,7 +166,7 @@ jobs:
           fi
           exit "$status"
 
-      # The four cases above are a hand-written floor: they prove the window can
+      # The three cases above are a hand-written floor: they prove the window can
       # be used, not that the app the suite describes is in the package. This runs
       # the suite's own specs against the AppImage -- the same files the dev run
       # uses, with the page fixture pointed at Electron's window (see

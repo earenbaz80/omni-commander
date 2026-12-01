@@ -214,11 +214,10 @@ unidades y montajes.
   `Find the published Linux channel with the app's updater` levanta `DebUpdater`
   contra el feed. Falta una release de prueba. Bajo
   Xvfb el preflight ya no sólo abre el AppImage empaquetado y comprueba que
-  lista un montaje: también abre una carpeta, copia un fichero entre paneles,
-  borra otro sin papelera y, con la papelera encendida, manda uno a la papelera
-  XDG —comprobando `files/`, el `.trashinfo` y la restauración—, con las carpetas
-  y la papelera leídas de disco. Los cuatro casos son un piso escrito a mano; la
-  suite e2e del proyecto corre además contra el AppImage con
+  lista un montaje: también abre una carpeta, copia un fichero entre paneles y
+  borra otro sin papelera, con las carpetas y la papelera leídas de disco. Esos
+  tres casos son un piso escrito a mano; la suite e2e del proyecto corre además
+  contra el AppImage con
   `playwright.packaged.config.ts`, que reemplaza la pestaña del servidor de Vite
   por la ventana de Electron: cada test arranca el paquete con su propio perfil
   (`--user-data-dir`), su propio puerto y su propio servidor, y `page.goto('/')`
@@ -229,10 +228,10 @@ unidades y montajes.
   documentos locales; `a11y.axe` pide una pestaña nueva que el puerto de
   depuración de Electron no abre; y `settings-updates` intercepta el feed de
   actualización desde la página, pero en el paquete ese feed vive en el proceso
-  principal. La corrida de Linux recoge los 86 casos restantes: 21 se ejecutan y
+  principal. La corrida de Linux recoge los 87 casos restantes: 22 se ejecutan y
   los otros 65 se declaran omitidos por ser de Windows (`ipconfig`, `tasklist`,
-  los `.lnk`), y los 21 pasan contra el paquete; en Windows, la misma corrida
-  deja 86 de 86. El AppImage se descomprime una vez (`--appimage-extract`) en
+  los `.lnk`), y los 22 pasan contra el paquete; en Windows, la misma corrida
+  deja 87 de 87. El AppImage se descomprime una vez (`--appimage-extract`) en
   lugar de una por test: cada arranque del runtime deja una copia entera en
   `/tmp`, y las copias de noventa arranques llenaron el disco del runner. La
   suite completa de `linux-portability.yml` es un gate bloqueante desde

@@ -1,5 +1,5 @@
 /**
- * Four things a person does in the packaged Linux app, done through the window.
+ * Three things a person does in the packaged Linux app, done through the window.
  *
  * The smoke next door answers one question: does the packaged app boot and list
  * a mount? That is the floor. A window that lists a drive can still be unable to
@@ -7,26 +7,22 @@
  * those go through the keyboard engine, the transfer queue and the server's file
  * operations -- code the listing never touches. So each case below starts from
  * the file list, presses the keys a user presses, and then reads the scratch
- * folders and the freedesktop trash back on disk, which is the only way to tell
- * an operation from a dialog that looks right.
+ * folders -- and the freedesktop trash, where a delete could have put them --
+ * back on disk, which is the only way to tell an operation from a dialog that
+ * looks right.
  *
- * Deleting gets two cases because the app has two branches behind one key. With
- * the Recycle Bin on, the file has to leave the folder and land in the trash
- * with metadata a restore can be built from; with it off, the file has to be
- * gone for good. A test that only checked the folder would pass for both and
- * tell them apart from nothing.
+ * Deleting gets one case here because the app has two branches behind one key
+ * and only one of them is cheap to check from this file. With the Recycle Bin
+ * off the file has to be gone for good, and a test that only checked the folder
+ * would pass for either branch and tell them apart from nothing. The branch with
+ * the bin on -- the freedesktop entry, its `.trashinfo` and the restore built
+ * from it -- lives in `e2e/trash-restore.spec.ts`, which the packaged Playwright
+ * run drives against the same AppImage with the suite's own fixtures.
  */
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {
-  appendSummary,
-  attachToWindow,
-  escapeCommandData,
-  sleep,
-  startPackagedApp,
-  waitFor,
-} from './linux-app-harness.mjs';
+import { appendSummary, attachToWindow, escapeCommandData, startPackagedApp, waitFor } from './linux-app-harness.mjs';
 
 const appImage = process.argv[2];
 if (!appImage) {
@@ -38,7 +34,6 @@ const port = Number(process.env.LINUX_APP_CDP_PORT ?? 9334);
 
 /** The bytes the copy has to carry, so a truncated write fails the case. */
 const NOTE = 'nota de origen\n';
-const RECYCLED = 'va a la papelera\n';
 
 const workspace = await fs.mkdtemp(path.join(os.tmpdir(), 'omni-e2e-linux-'));
 const origen = path.join(workspace, 'origen');
@@ -50,7 +45,6 @@ await fs.mkdir(destino, { recursive: true });
 await fs.writeFile(path.join(dentro, 'dentro.txt'), 'dentro\n', 'utf8');
 await fs.writeFile(path.join(origen, 'nota.txt'), NOTE, 'utf8');
 await fs.writeFile(path.join(origen, 'borrar.txt'), 'borrame\n', 'utf8');
-await fs.writeFile(path.join(origen, 'reciclado.txt'), RECYCLED, 'utf8');
 // A row of its own, so the right panel can be activated by clicking something
 // that exists only on its side.
 await fs.writeFile(path.join(destino, 'marcador.txt'), 'marca\n', 'utf8');
@@ -112,53 +106,6 @@ async function findTrashEntry(name) {
     if ((await exists(info)) && (await exists(file))) return { root, file, info };
   }
   return null;
-}
-
-/**
- * The original path and deletion date the entry records.
- *
- * `Path` is URL-encoded per segment, which is how the app writes it and what the
- * spec asks for; decoding segment by segment keeps the separators and survives a
- * name that carries a stray `%`.
- */
-async function readTrashInfo(entry) {
-  const text = await fs.readFile(entry.info, 'utf8');
-  if (!text.startsWith('[Trash Info]')) {
-    throw new Error(`the trash entry has no [Trash Info] header: ${text.slice(0, 80)}`);
-  }
-  const pathLine = /^Path=(.*)$/m.exec(text);
-  const dateLine = /^DeletionDate=(.*)$/m.exec(text);
-  if (!pathLine) throw new Error('the trash entry names no original path');
-  if (!dateLine) throw new Error('the trash entry records no deletion date');
-
-  const original = pathLine[1]
-    .split('/')
-    .map((segment) => {
-      try {
-        return decodeURIComponent(segment);
-      } catch {
-        return segment;
-      }
-    })
-    .join('/');
-  return { original, deletionDate: dateLine[1] };
-}
-
-/** Puts an entry back where its metadata says it came from, as a desktop trash does. */
-async function restoreTrashEntry(entry) {
-  const { original } = await readTrashInfo(entry);
-  if (!path.isAbsolute(original)) throw new Error(`the trash entry names no absolute path: ${original}`);
-  await fs.mkdir(path.dirname(original), { recursive: true });
-  try {
-    await fs.rename(entry.file, original);
-  } catch (error) {
-    // The trash can sit on another filesystem than the file it took.
-    if (error?.code !== 'EXDEV') throw error;
-    await fs.copyFile(entry.file, original);
-    await fs.rm(entry.file, { force: true });
-  }
-  await fs.rm(entry.info, { force: true });
-  return original;
 }
 
 const row = (page, name) => page.locator(`[data-name="${name}"]`).first();
@@ -299,17 +246,6 @@ async function setSettings(page, settings) {
   await page.locator('[data-name]').first().waitFor({ state: 'visible', timeout: 90_000 });
 }
 
-/** Polls `produce` until it returns something truthy, and hands that back. */
-async function waitForValue(produce, { timeoutMs = 30_000, intervalMs = 250, label } = {}) {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await produce();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`timed out after ${timeoutMs} ms waiting for ${label}`);
-    await sleep(intervalMs);
-  }
-}
-
 /** Presses F8 on the focused row and confirms the window that opens. */
 async function deleteFocusedRow(page) {
   await page.keyboard.press('F8');
@@ -383,48 +319,6 @@ const cases = [
       // setting never reached the app and the case proved something else.
       if (await findTrashEntry('borrar.txt')) {
         throw new Error('the Recycle Bin is off but the file was moved to the trash');
-      }
-    },
-  },
-  {
-    name: 'deletes a file into the trash and the entry restores it',
-    async run(page) {
-      await setSettings(page, { useRecycleBin: true });
-      await openPanels(page);
-
-      const original = path.join(origen, 'reciclado.txt');
-      await row(page, 'reciclado.txt').click();
-      await deleteFocusedRow(page);
-
-      await waitFor(async () => (await readIfPresent(original)) === null, {
-        label: 'the file to leave the folder',
-      });
-
-      // The entry, its payload and its metadata: a trash that only moved the
-      // bytes would leave a desktop unable to say where they came from.
-      const entry = await waitForValue(() => findTrashEntry('reciclado.txt'), {
-        label: 'the file to appear in the trash with its .trashinfo',
-      });
-      if ((await readIfPresent(entry.file)) !== RECYCLED) {
-        throw new Error('the trash holds the entry but not the bytes of the file');
-      }
-      const info = await readTrashInfo(entry);
-      if (info.original !== original) {
-        throw new Error(`the .trashinfo names ${info.original} instead of ${original}`);
-      }
-      if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(info.deletionDate)) {
-        throw new Error(`the .trashinfo carries an unusable deletion date: ${info.deletionDate}`);
-      }
-
-      // Restoring is the second half of the promise: what the metadata records
-      // has to be enough to put the file back where it was, bytes included.
-      const restored = await restoreTrashEntry(entry);
-      if (restored !== original) throw new Error(`the entry restored ${restored} instead of ${original}`);
-      if ((await readIfPresent(original)) !== RECYCLED) {
-        throw new Error('the restored file did not come back with its bytes');
-      }
-      if (await findTrashEntry('reciclado.txt')) {
-        throw new Error('the trash still holds an entry for the file that was restored');
       }
     },
   },
