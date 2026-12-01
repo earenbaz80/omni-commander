@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Route } from './support/appTest';
+import { test, expect, type Locator, type Page, type Route } from './support/appTest';
 import { seedSettings } from './support/settings';
 import { BOOT_TIMEOUT_MS } from './support/boot';
 import { readCapabilities } from './support/capabilities';
@@ -127,6 +127,20 @@ async function requireCleanup(page: Page) {
   test.skip(!capabilities.cleanup, 'this host implements no cleanup, so the toolbar draws no command');
 }
 
+/**
+ * Stops a case that walks the two folders only a Windows host has.
+ *
+ * `capabilities.cleanup` answers whether the host implements the command, not
+ * which folders it offers: a Linux host declares the command and draws the
+ * user's own temp folder alone, so a case asserting on the Windows entries would
+ * fail on an element the app is right not to draw. The menu is the answer, which
+ * is why it is read instead of inferred.
+ */
+async function requireWindowsTargets(menu: Locator) {
+  const offered = await menu.getByRole('menuitem', { name: 'Temporales de Windows' }).count();
+  test.skip(offered === 0, 'this host offers only its own temp folder, so there are no Windows targets to walk');
+}
+
 /** Opens the toolbar menu and picks the user's own temp folder. */
 async function openCleanup(page: Page) {
   await page.goto('/');
@@ -166,6 +180,7 @@ test('it measures first, asks once, and only the second press deletes', async ({
 
   const menu = page.getByRole('menu', { name: TOOLBAR_LABEL });
   await expect(menu).toBeVisible();
+  await requireWindowsTargets(menu);
   // The menu offers all three folders but only the user's is reachable without
   // an elevated token; the two the server would refuse say why instead of
   // opening a window that only fails later.
