@@ -54,9 +54,10 @@ await fs.writeFile(path.join(destino, 'marcador.txt'), 'marca\n', 'utf8');
  *
  * The app's own fallback writes `$XDG_DATA_HOME/Trash`, but the preferred path
  * is `gio trash`, which uses the home trash only when the file is on the home
- * filesystem and otherwise a trash at the top of the mount. Both layouts hold
- * `files/<name>` and `info/<name>.trashinfo`, so the cases look in both places
- * instead of assuming which one this runner took.
+ * filesystem and otherwise a trash at the top of the mount. Every layout holds
+ * `files/<name>` and `info/<name>.trashinfo`, so the check below looks in all
+ * three roots -- the home one, `.Trash-<uid>` at the mount's top and the legacy
+ * `.Trash/<uid>` -- instead of assuming which one this runner took.
  */
 const homeTrash = path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'Trash');
 
@@ -98,14 +99,20 @@ async function trashRootsFor(dir) {
   return [...new Set(roots)];
 }
 
-/** The entry for `name`, wherever this machine's trash put it, or null. */
-async function findTrashEntry(name) {
+/**
+ * Whether any of this machine's trashes holds `name`, payload and metadata.
+ *
+ * The script only ever asks whether a delete went to a trash, or did not: the
+ * entry itself -- its bytes, its `.trashinfo`, the restore built from it -- is
+ * `e2e/trash-restore.spec.ts`, which runs against the package with the suite.
+ */
+async function trashHolds(name) {
   for (const root of await trashRootsFor(origen)) {
     const file = path.join(root, 'files', name);
     const info = path.join(root, 'info', `${name}.trashinfo`);
-    if ((await exists(info)) && (await exists(file))) return { root, file, info };
+    if ((await exists(info)) && (await exists(file))) return true;
   }
-  return null;
+  return false;
 }
 
 const row = (page, name) => page.locator(`[data-name="${name}"]`).first();
@@ -302,7 +309,7 @@ const cases = [
     async run(page) {
       await setSettings(page, { useRecycleBin: false });
       await openPanels(page);
-      if (await findTrashEntry('borrar.txt')) {
+      if (await trashHolds('borrar.txt')) {
         throw new Error('the trash already holds that name before the case runs');
       }
 
@@ -317,7 +324,7 @@ const cases = [
       }
       // The bin is off, so a file that turned up in the trash would mean the
       // setting never reached the app and the case proved something else.
-      if (await findTrashEntry('borrar.txt')) {
+      if (await trashHolds('borrar.txt')) {
         throw new Error('the Recycle Bin is off but the file was moved to the trash');
       }
     },
