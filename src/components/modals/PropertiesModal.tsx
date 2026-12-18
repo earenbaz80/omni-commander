@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { FileText, Folder } from 'lucide-react';
 import { FileItem, LanguageCode } from '../../types';
 import { ThemeConfig } from '../../services/themeManager';
 import { getTranslations } from '../../i18n/translations';
 import { soundManager } from '../../services/soundEffects';
+import { fsEngine } from '../../services/fileSystem';
 import { formatBytesDetailed } from '../../utils/formatBytes';
 
 import ModalShell from '../ModalShell';
@@ -16,11 +17,43 @@ interface PropertiesModalProps {
   onClose: () => void;
 }
 
+/** Absolute path of a folder, spelled like the drive it lives on. */
+function folderLocation(item: FileItem): string {
+  return fsEngine.childAbsolutePath(item.path, item.fullName ?? item.name);
+}
+
 export const PropertiesModal: React.FC<PropertiesModalProps> = ({ theme, lang, file, onUpdateAttributes, onClose }) => {
   const t = getTranslations(lang);
   const [attributes, setAttributes] = useState(
     file?.attributes || { readOnly: false, hidden: false, system: false, archive: true },
   );
+  // A folder has no size of its own: the listing reports 0 bytes, so the total
+  // of its contents is measured on disk. `undefined` means the walk is running
+  // and `null` that it failed.
+  const [folderSize, setFolderSize] = useState<number | null | undefined>(() => (file?.isDirectory ? undefined : null));
+
+  useEffect(() => {
+    if (!file?.isDirectory) return;
+    const folderPath = folderLocation(file);
+    if (!fsEngine.isSystemDrive(file.driveId)) {
+      setFolderSize(fsEngine.getFolderSizes(folderPath, file.driveId)?.sizeBytes ?? 0);
+      return;
+    }
+    let cancelled = false;
+    const controller = new AbortController();
+    fsEngine
+      .getTreeSize(file.driveId, folderPath, { signal: controller.signal })
+      .then((result) => {
+        if (!cancelled) setFolderSize(result.status === 'ok' ? result.tree.sizeBytes : null);
+      })
+      .catch(() => {
+        if (!cancelled) setFolderSize(null);
+      });
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [file]);
 
   if (!file) return null;
 
@@ -31,13 +64,16 @@ export const PropertiesModal: React.FC<PropertiesModalProps> = ({ theme, lang, f
     onUpdateAttributes(file.id, updated);
   };
 
-  /** The shared form down to the byte; a small file gets a grouped count instead. */
-  const formatBytes = (bytes: number): string =>
-    bytes >= 1024 ? formatBytesDetailed(bytes) : `${bytes.toLocaleString()} bytes`;
+  const displayName = `${file.name}${file.ext ? `.${file.ext}` : ''}`;
+  const sizeBytes = file.isDirectory ? folderSize : file.size;
+  const sizeText =
+    sizeBytes === undefined ? t.cleanupScanning : sizeBytes === null ? '—' : formatBytesDetailed(sizeBytes);
+  const diskText =
+    typeof sizeBytes === 'number' ? formatBytesDetailed(Math.ceil(Math.max(sizeBytes, 4096) / 4096) * 4096) : '—';
 
   return (
     <ModalShell
-      title={`${t.properties}: ${file.name}.${file.ext}`}
+      title={`${t.properties}: ${displayName}`}
       theme={theme}
       onClose={onClose}
       closeButtonLabel={t.btnCancel}
@@ -54,10 +90,7 @@ export const PropertiesModal: React.FC<PropertiesModalProps> = ({ theme, lang, f
               )}
             </div>
             <div className="truncate">
-              <span className="font-bold text-white text-sm block truncate">
-                {file.name}
-                {file.ext ? `.${file.ext}` : ''}
-              </span>
+              <span className="font-bold text-white text-sm block truncate">{displayName}</span>
               <span className="opacity-60 text-[var(--fs-sm)]">
                 {file.isDirectory ? t.propFolderDirectory : `${t.file} .${file.ext || 'DAT'}`}
               </span>
@@ -71,12 +104,10 @@ export const PropertiesModal: React.FC<PropertiesModalProps> = ({ theme, lang, f
               <span className="text-white truncate">{file.path}</span>
             </div>
             <div className="flex">
-              <span className="w-28 opacity-60">{t.sizeLabel}</span>{' '}
-              <span className="text-white">{formatBytes(file.size)}</span>
+              <span className="w-28 opacity-60">{t.sizeLabel}</span> <span className="text-white">{sizeText}</span>
             </div>
             <div className="flex">
-              <span className="w-28 opacity-60">{t.propSizeOnDisk}</span>{' '}
-              <span className="text-white">{formatBytes(Math.ceil(Math.max(file.size, 4096) / 4096) * 4096)}</span>
+              <span className="w-28 opacity-60">{t.propSizeOnDisk}</span> <span className="text-white">{diskText}</span>
             </div>
             <div className="flex">
               <span className="w-28 opacity-60">{t.createdLabel}</span>{' '}
