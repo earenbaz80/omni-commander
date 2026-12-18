@@ -1077,6 +1077,7 @@ export const es = {
   lockDefaultUser: 'Usuario por defecto:',
   driveNoRealDrives: 'No se detectaron unidades reales del sistema.',
   driveOffline: 'Sin conexión (la unidad de red no responde)',
+  driveReadOnly: 'Este dispositivo es de solo lectura. Copia los archivos a una carpeta local.',
 
   // Texto de modales que antes era literal en inglés dentro del componente.
   aboutTagline: 'Gestor de archivos avanzado de doble panel para Windows',

@@ -18,7 +18,7 @@ const { promisify } = require('util');
 const execFileAsync = promisify(execFile);
 
 function registerTreeRoutes(app, deps) {
-  const { assertSafePath, logDebug, listDirectory } = deps;
+  const { assertSafePath, logDebug, listDirectory, mtp = null } = deps;
 
   // ---------------------------------------------------------------------------
   // TreeSize: real recursive folder sizes
@@ -202,6 +202,11 @@ function registerTreeRoutes(app, deps) {
       // the scan starts from the same safe path a panel would open.
       const listed = await listDirectory(String(req.query.driveId || ''), String(req.query.path || ''));
       if (listed.error) return res.status(listed.status || 400).json({ error: listed.error });
+      // The disk walk below reads the local filesystem; a phone path is not
+      // one, so it has no local folder tree to size.
+      if (mtp && mtp.isMtpDrive(String(req.query.driveId || ''))) {
+        return res.status(400).json({ error: 'Folder size is not available for a phone' });
+      }
 
       res.status(200);
       res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');

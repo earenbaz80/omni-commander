@@ -22,6 +22,7 @@ function createCatalog(deps = {}) {
     readElevation,
     readUserLibraries,
     fs: fsApi = fs,
+    mtp = null,
   } = deps;
   const volumes = requireCapability(platform, 'volumes');
   const pathApi = requireCapability(platform, 'paths').pathApi;
@@ -32,10 +33,17 @@ function createCatalog(deps = {}) {
   const caseSensitive = pathPolicy ? pathPolicy.caseSensitive === true : platform.id !== 'win32';
 
   async function getRealDrives() {
+    let real = [];
     try {
-      return await volumes.list();
+      real = await volumes.list();
     } catch {
-      return [];
+      real = [];
+    }
+    if (!mtp) return real;
+    try {
+      return [...real, ...(await mtp.listDevices())];
+    } catch {
+      return real;
     }
   }
 
@@ -144,6 +152,12 @@ function createCatalog(deps = {}) {
     const drives = await getRealDrives();
     const drive = drives.find((d) => d.id === driveId);
     if (!drive) return { error: 'Unknown drive' };
+
+    // A phone in MTP mode has no drive letter or filesystem path: its listing
+    // comes from the shell through the platform's MTP adapter.
+    if (mtp && mtp.isMtpDrive(driveId)) {
+      return mtp.listFolder(driveId, requestedPath);
+    }
 
     let safePath;
     if (windowsPaths) {

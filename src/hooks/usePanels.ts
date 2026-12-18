@@ -252,10 +252,10 @@ export function usePanels(deps: PanelDeps) {
 
   // Trigger host filesystem sync on navigation instead of during render/getFiles
   useEffect(() => {
-    if (leftTab.driveId.startsWith('real_')) {
+    if (fsEngine.isSystemDrive(leftTab.driveId)) {
       void fsEngine.loadSystemDriveDirectory(leftTab.driveId, leftTab.currentPath);
     }
-    if (rightTab.driveId.startsWith('real_')) {
+    if (fsEngine.isSystemDrive(rightTab.driveId)) {
       void fsEngine.loadSystemDriveDirectory(rightTab.driveId, rightTab.currentPath);
     }
   }, [leftTab.driveId, leftTab.currentPath, rightTab.driveId, rightTab.currentPath]);
@@ -433,7 +433,7 @@ export function usePanels(deps: PanelDeps) {
   const handleRefresh = useCallback(
     async (panelSide: 'left' | 'right') => {
       const tab = panelSide === 'left' ? leftTab : rightTab;
-      if (tab.driveId.startsWith('real_')) {
+      if (fsEngine.isSystemDrive(tab.driveId)) {
         await fsEngine.loadSystemDriveDirectory(tab.driveId, tab.currentPath);
       }
       setFsTick((t) => t + 1);

@@ -70,6 +70,7 @@ function createFileOps(deps = {}) {
       };
   const { targets: CLEANUP_TARGETS, targetPath: cleanupTargetPath, resolveRoot: resolveCleanupRoot } = cleanup;
   const trash = platform.capabilities.trash ? requireCapability(platform, 'trash') : null;
+  const mtp = platform.capabilities.mtp ? requireCapability(platform, 'mtp') : null;
 
   /** Clamps the age filter and turns it into the cutoff the walk compares against. */
   function cleanupAgeCutoff(minAgeDays) {
@@ -231,6 +232,7 @@ function createFileOps(deps = {}) {
    * for it. Reparse points are skipped so a junction cannot walk in circles.
    */
   async function measureTree(target) {
+    if (mtp && mtp.isMtpPath(target)) return mtp.measureTree(target);
     let bytes = 0;
     let files = 0;
     const pending = [target];
@@ -330,8 +332,25 @@ function createFileOps(deps = {}) {
   // through POST /api/fs/job/:id/resolve. Cancel is honoured while waiting.
   // Real metadata for the two sides of a collision. The prompt shows it so the
   // user can tell a stale copy from a newer one instead of guessing by name, and
-  // `identical` lets the UI point out the answer that changes nothing.
+  // `identical` lets the UI point out the answer that changes nothing. A phone
+  // source has no local path to stat, so its size and date come from the MTP
+  // adapter instead of reading as zero.
   async function conflictFact(target) {
+    if (mtp && mtp.isMtpPath(target)) {
+      try {
+        const fact = await mtp.statEntry(target);
+        if (!fact || !fact.exists) return { exists: false, isDirectory: false, size: 0, modifiedMs: 0 };
+        return {
+          exists: true,
+          isDirectory: fact.isDirectory === true,
+          size: Number(fact.size) || 0,
+          modifiedMs: Number(fact.modifiedMs) || 0,
+        };
+      } catch (error) {
+        jobLog('mtp-conflict-stat-failed', String(error?.message || error));
+        return { exists: false, isDirectory: false, size: 0, modifiedMs: 0 };
+      }
+    }
     const stat = await fs.promises.lstat(target).catch(() => null);
     if (!stat) return { exists: false, isDirectory: false, size: 0, modifiedMs: 0 };
     return { exists: true, isDirectory: stat.isDirectory(), size: stat.size, modifiedMs: stat.mtimeMs };
@@ -586,12 +605,39 @@ function createFileOps(deps = {}) {
     }
   }
 
+  /**
+   * Copies one entry that lives on an MTP phone. The phone has no filesystem
+   * path, so the shell copies it into a staging folder beside the destination
+   * and the regular engine moves the local copy the rest of the way. The
+   * staging folder is always removed, so a failed copy leaves no debris.
+   */
+  async function copyFromMtp(src, dest, job, alreadyPlanned = false) {
+    const planned = alreadyPlanned ? dest : await planDestination(src, dest, job);
+    if (!planned) {
+      job.itemsSkipped += 1;
+      return;
+    }
+    const parent = pathApi.dirname(planned);
+    await ensureDirectory(parent);
+    const staging = await fs.promises.mkdtemp(pathApi.join(parent, '.omni-mtp-'));
+    try {
+      const staged = await mtp.stageEntry(src, staging);
+      await copyTree(staged, planned, job, true);
+    } finally {
+      await fs.promises.rm(staging, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+
   // `alreadyPlanned` marks an entry whose destination the caller has already
   // cleared through resolveDestination, so it is not asked about a second time.
   // Entries below it are always planned, because a copied tree can collide at any
   // depth.
   async function copyTree(src, dest, job, alreadyPlanned = false) {
     await waitWhilePaused(job);
+    if (mtp && mtp.isMtpPath(src)) {
+      await copyFromMtp(src, dest, job, alreadyPlanned);
+      return;
+    }
     const stat = await fs.promises.lstat(src);
     if (stat.isDirectory()) {
       await ensureDirectory(dest);
@@ -615,6 +661,7 @@ function createFileOps(deps = {}) {
     // Belt and braces: the route refuses a drive root before a job exists, and
     // the engine refuses it again so no other caller can start one.
     if (isDriveRoot(src)) throw new Error(`Refusing to move a drive root: ${src}`);
+    if (mtp && mtp.isMtpPath(src)) throw new Error('Moving from a phone is not supported; copy the items instead');
     await waitWhilePaused(job);
     try {
       // A rename the system refuses for a moment is still a move; only a rename

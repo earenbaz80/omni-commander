@@ -9,7 +9,7 @@
  */
 
 function registerSpaceRoutes(app, deps) {
-  const { fs, path, os, crypto, assertSafePath, measureTree, logDebug } = deps;
+  const { fs, path, os, crypto, assertSafePath, measureTree, logDebug, mtp = null } = deps;
 
   // Pre-flight space check for a transfer that is about to start. The renderer
   // can neither measure a folder tree nor read a volume's free space, and a copy
@@ -62,7 +62,16 @@ function registerSpaceRoutes(app, deps) {
         const sources = Array.isArray(plan.sources) ? plan.sources.slice(0, 5000) : [];
         const op = String(plan.op || 'copy').toLowerCase() === 'move' ? 'move' : 'copy';
         for (const value of sources) {
-          const source = assertSafePath(value);
+          // A phone source has a pseudo path the path guard refuses; the MTP
+          // adapter validates it and the tree walker measures it the same way.
+          let source;
+          if (mtp && mtp.isMtpPath(value)) {
+            source = mtp.canonicalPath(value);
+            if (!source) throw new Error(`Unsafe path: ${String(value)}`);
+            if (op === 'move') throw new Error('Moving from a phone is not supported; copy the items instead');
+          } else {
+            source = assertSafePath(value);
+          }
           // A move inside one volume is a rename: no byte is written, so it needs
           // no room at all. Counting those bytes would refuse a transfer that
           // cannot possibly fill the disk.

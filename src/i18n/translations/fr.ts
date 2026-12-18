@@ -1053,6 +1053,7 @@ export const fr = {
   lockDefaultUser: 'Utilisateur par défaut :',
   driveNoRealDrives: 'Aucun lecteur système réel détecté.',
   driveOffline: 'Hors ligne (le lecteur réseau ne répond pas)',
+  driveReadOnly: 'Cet appareil est en lecture seule. Copiez les fichiers dans un dossier local.',
 
   // Textes de modales qui étaient des littéraux anglais dans le composant.
   aboutTagline: 'Gestionnaire de fichiers avancé à deux panneaux pour Windows',

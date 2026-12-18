@@ -29,7 +29,7 @@ export interface FileItem {
   isLocked?: boolean;
 }
 
-export type DriveType = 'local' | 'usb' | 'network' | 'ram' | 'host_fs';
+export type DriveType = 'local' | 'usb' | 'network' | 'ram' | 'host_fs' | 'mtp';
 
 /**
  * Live load of the machine the local server runs on, for the info drawer.
@@ -61,7 +61,7 @@ export interface Drive {
   readOnly?: boolean;
   description?: string;
   // Far-like real filesystem detection metadata
-  driveKind?: 'fixed' | 'removable' | 'network' | 'optical' | 'ram' | 'unknown';
+  driveKind?: 'fixed' | 'removable' | 'network' | 'optical' | 'ram' | 'unknown' | 'portable';
   fileSystem?: string;
   serialNumber?: string;
 }

@@ -354,17 +354,37 @@ function registerMapRoutes(app, deps) {
     if (SESSION_TOKEN && String(req.query.t || '') !== SESSION_TOKEN) {
       return res.status(403).json({ error: 'Missing or invalid session token' });
     }
+    const rawPath = String(req.query.path || '');
+    let stagingDir = null;
+    const cleanupStaging = () => {
+      if (!stagingDir) return;
+      const dir = stagingDir;
+      stagingDir = null;
+      void fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
+    };
+    const failMedia = (status, error) => {
+      cleanupStaging();
+      return res.status(status).json({ error });
+    };
     let resolved;
     try {
-      resolved = assertSafePath(String(req.query.path || ''));
+      if (deps.mtp && deps.mtp.isMtpPath(rawPath)) {
+        const canonical = deps.mtp.canonicalPath(rawPath);
+        if (!canonical) throw new Error('invalid');
+        stagingDir = await deps.mtp.tempDir('omni-mtp-media-');
+        resolved = await deps.mtp.stageEntry(canonical, stagingDir);
+      } else {
+        resolved = assertSafePath(rawPath);
+      }
     } catch {
-      return res.status(400).json({ error: 'invalid-path' });
+      return failMedia(400, 'invalid-path');
     }
+    res.on('close', cleanupStaging);
     const type = MEDIA_TYPES.get(path.extname(resolved).slice(1).toUpperCase());
-    if (!type) return res.status(415).json({ error: 'unsupported-media-type' });
+    if (!type) return failMedia(415, 'unsupported-media-type');
 
     const stat = await fs.promises.stat(resolved).catch(() => null);
-    if (!stat || !stat.isFile()) return res.status(404).json({ error: 'not-found' });
+    if (!stat || !stat.isFile()) return failMedia(404, 'not-found');
 
     res.setHeader('Content-Type', type);
     res.setHeader('Cache-Control', 'private, max-age=300');
@@ -373,12 +393,13 @@ function registerMapRoutes(app, deps) {
     const range = parseByteRange(req.headers.range, stat.size);
     if (req.headers.range && !range) {
       res.setHeader('Content-Range', `bytes */${stat.size}`);
-      return res.status(416).json({ error: 'range-not-satisfiable' });
+      return failMedia(416, 'range-not-satisfiable');
     }
     if (!range) {
       res.setHeader('Content-Length', String(stat.size));
       const whole = fs.createReadStream(resolved);
       whole.on('error', () => res.destroy());
+      whole.on('close', cleanupStaging);
       return whole.pipe(res);
     }
 
@@ -387,6 +408,7 @@ function registerMapRoutes(app, deps) {
     res.setHeader('Content-Length', String(range.end - range.start + 1));
     const part = fs.createReadStream(resolved, { start: range.start, end: range.end });
     part.on('error', () => res.destroy());
+    part.on('close', cleanupStaging);
     part.pipe(res);
   });
 }

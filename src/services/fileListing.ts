@@ -257,6 +257,10 @@ export function createListingOps(deps: ListingDeps) {
 
   function getParentPath(path: string): string {
     const norm = normalizePath(path);
+    // A drive that declares its own root (a phone in MTP mode roots at
+    // `MTP:\<key>\`) has no parent above its root: going up from the root used
+    // to strip its last segment and walk into a path no drive owns.
+    if (state.drives.some((drive) => samePath(drive.root, norm))) return '';
     if (norm.startsWith('/')) {
       if (norm === '/') return '';
       const slash = norm.lastIndexOf('/');
@@ -282,7 +286,7 @@ export function createListingOps(deps: ListingDeps) {
   // so the UI reflects the real state instead of an optimistic guess.
 
   function isSystemDrive(driveId: string): boolean {
-    return !!driveId && driveId.startsWith('real_');
+    return !!driveId && (driveId.startsWith('real_') || driveId.startsWith('mtp_'));
   }
 
   // Display splits `name`/`ext`; the on-disk name is what actually has to be
@@ -331,6 +335,15 @@ export function createListingOps(deps: ListingDeps) {
 
     const absolute = posix ? normalized.startsWith('/') : /^[A-Za-z]:([\\/]|$)/.test(normalized);
     if (absolute) return normalized;
+    // A panel can already hold a path written from the drive's own root, as a
+    // phone path (`MTP:\<key>\...`) always is; prefixing the root again would
+    // duplicate it.
+    const rootTrimmed = String(drive.root || '').replace(/[\\/]+$/, '');
+    if (rootTrimmed) {
+      const folded = posix ? normalized : normalized.toLowerCase();
+      const foldedRoot = posix ? rootTrimmed : rootTrimmed.toLowerCase();
+      if (folded === foldedRoot || folded.startsWith(`${foldedRoot}${posix ? '/' : '\\'}`)) return normalized;
+    }
 
     const separator = posix ? '/' : '\\';
     const root = /[\\/]$/.test(drive.root) ? drive.root : `${drive.root}${separator}`;

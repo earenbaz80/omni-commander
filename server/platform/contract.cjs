@@ -9,7 +9,7 @@
 
 const CONTRACT_VERSION = 1;
 
-const CAPABILITIES = Object.freeze(['paths', 'volumes', 'cleanup', 'trash', 'openWith', 'userFolders']);
+const CAPABILITIES = Object.freeze(['paths', 'volumes', 'cleanup', 'trash', 'openWith', 'userFolders', 'mtp']);
 
 const PLATFORM_IDS = Object.freeze(['win32', 'linux']);
 
@@ -90,6 +90,23 @@ function assertPlatform(platform) {
     const userFolders = platform.userFolders;
     if (!userFolders || typeof userFolders !== 'object' || typeof userFolders.list !== 'function') {
       throw new Error(`Platform ${platform.id} declares userFolders but does not implement it`);
+    }
+  }
+  if (platform.capabilities.mtp) {
+    const mtp = platform.mtp;
+    const methods = [
+      'listDevices',
+      'listFolder',
+      'isMtpDrive',
+      'isMtpPath',
+      'canonicalPath',
+      'statEntry',
+      'measureTree',
+      'stageEntry',
+      'tempDir',
+    ];
+    if (!mtp || typeof mtp !== 'object' || methods.some((method) => typeof mtp[method] !== 'function')) {
+      throw new Error(`Platform ${platform.id} declares mtp but does not implement it`);
     }
   }
   return platform;

@@ -17,6 +17,7 @@ const { createPathPolicy } = require('../pathSafety.cjs');
 const { createAppPaths } = require('./appPaths.cjs');
 const { CONTRACT_VERSION, capabilitiesOf, definePlatform } = require('./contract.cjs');
 const { createWindowsVolumes } = require('./windowsVolumes.cjs');
+const { createWindowsMtp } = require('./windowsMtp.cjs');
 const { createWindowsUserFolders } = require('./windowsUserFolders.cjs');
 
 const WIN32 = path.win32;
@@ -98,6 +99,14 @@ function createWindowsPlatform(options = {}) {
     fs: options.fs,
     execFileAsync: options.execFileAsync,
     powershellTimeoutMs: options.powershellTimeoutMs,
+  });
+  const mtp = createWindowsMtp({
+    fs: options.fs,
+    execFileAsync: options.execFileAsync,
+    logDebug: options.logDebug,
+    timeoutMs: options.powershellTimeoutMs,
+    runScript: options.mtpRunScript,
+    scratchFile: options.scratchFile,
   });
   // Lazy so requiring this module from `scratch.cjs` (which needs `paths`) does
   // not create a require cycle. A test can pass its own function.
@@ -286,6 +295,7 @@ function createWindowsPlatform(options = {}) {
       openWith: true,
       volumes: true,
       userFolders: true,
+      mtp: true,
     }),
     cleanup: Object.freeze({ targets, targetPath, resolveRoot }),
     paths,
@@ -293,6 +303,7 @@ function createWindowsPlatform(options = {}) {
     trash,
     openWith: Object.freeze({ programsFor, isProgram, launch, picker }),
     userFolders,
+    mtp,
   });
 }
 

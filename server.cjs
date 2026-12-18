@@ -25,6 +25,7 @@ const { dashboardHtml } = require('./server/dashboard.cjs');
 const { createJobEngine } = require('./server/jobEngine.cjs');
 const { createFileOps } = require('./server/fileOps.cjs');
 const { createPlatform } = require('./server/platform/index.cjs');
+const { requireCapability } = require('./server/platform/contract.cjs');
 const { appendLog } = require('./server/scratch.cjs');
 const { registerMapRoutes } = require('./server/routes/maps.cjs');
 const { registerOpenWithRoutes } = require('./server/openWith.cjs');
@@ -264,6 +265,7 @@ const WMI_TIMEOUT_MS = 300000; // hard ceiling for the slow os/WMI fallback
 // declared, so volume enrichment gets the same budget and diagnostic channel
 // the catalog used to hand it.
 const platform = createPlatform(process.platform, { logDebug, powershellTimeoutMs: POWERSHELL_TIMEOUT_MS });
+const mtp = platform.capabilities.mtp ? requireCapability(platform, 'mtp') : null;
 const pathPolicy = createPathPolicy(platform);
 const { assertSafePath, isDriveRoot, samePath } = pathPolicy;
 
@@ -386,7 +388,7 @@ function parseByteRange(header, size) {
 // ---------------------------------------------------------------------------
 // Tiles, search, locate and the offline tile cache live in their own module:
 // they are the only part of the server that talks to a map provider.
-registerMapRoutes(app, { SESSION_TOKEN, parseByteRange, MEDIA_TYPES, assertSafePath, logDebug });
+registerMapRoutes(app, { SESSION_TOKEN, parseByteRange, MEDIA_TYPES, assertSafePath, logDebug, mtp });
 
 // "Open with" enumerates registered programs through PowerShell and then
 // launches one of them, so it owns its own module and its own quoting rules.
@@ -473,12 +475,13 @@ const catalog = createCatalog({
   readSystemStats,
   readElevation,
   readUserLibraries,
+  mtp,
 });
 const { clearListCache, listDirectory } = catalog;
 
 // The shallow tree and TreeSize live in their own module: both only read the
 // disk, and a folder size can walk a whole drive.
-registerTreeRoutes(app, { assertSafePath, logDebug, listDirectory });
+registerTreeRoutes(app, { assertSafePath, logDebug, listDirectory, mtp });
 
 // The adapter names carry drive letters, so these routes read the same listing
 // cache the catalog owns and are registered once it exists.
@@ -548,6 +551,7 @@ function registerFsRoutes() {
     clampCleanupDays,
     scanCleanup,
     runCleanup,
+    mtp,
   });
 
   registerFileRoutes(app, {
@@ -563,6 +567,7 @@ function registerFsRoutes() {
     createShortcut,
     copyIntoFolder,
     uniqueName,
+    mtp,
   });
 
   registerArchiveRoutes(app, { assertSafePath, assertArchiveDestination });
@@ -573,7 +578,7 @@ function registerFsRoutes() {
 
   // Room left on a volume, a real file digest, and the copy list on disk: they
   // answer about a volume or one file, so they live together in their own module.
-  registerSpaceRoutes(app, { fs, path, os, crypto, assertSafePath, measureTree, logDebug });
+  registerSpaceRoutes(app, { fs, path, os, crypto, assertSafePath, measureTree, logDebug, mtp });
 }
 
 registerFsRoutes();

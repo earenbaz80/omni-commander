@@ -1072,6 +1072,7 @@ export const en = {
   lockDefaultUser: 'Default user:',
   driveNoRealDrives: 'No real system drives detected.',
   driveOffline: 'Offline (the network drive is not responding)',
+  driveReadOnly: 'This device is read-only. Copy the files to a local folder instead.',
 
   // Modal text that used to be English literals inside the components.
   aboutTagline: 'Advanced Dual-Pane File Manager for Windows',

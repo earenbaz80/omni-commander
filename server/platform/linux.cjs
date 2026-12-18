@@ -89,7 +89,14 @@ function createLinuxPlatform(options = {}) {
   return definePlatform({
     id: 'linux',
     contractVersion: CONTRACT_VERSION,
-    capabilities: capabilitiesOf({ paths: true, cleanup: true, trash: true, volumes: true, userFolders: true }),
+    capabilities: capabilitiesOf({
+      paths: true,
+      cleanup: true,
+      trash: true,
+      volumes: true,
+      userFolders: true,
+      mtp: false,
+    }),
     paths,
     cleanup,
     volumes,

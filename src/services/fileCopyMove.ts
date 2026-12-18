@@ -17,6 +17,8 @@ export interface CopyMoveDeps {
   normalizePath: (path: string) => string;
   childAbsolutePath: (parentPath: string, childName: string) => string;
   isSystemDrive: (driveId: string) => boolean;
+  /** A drive the user may read from but not write to, such as a phone. */
+  isReadOnlyDrive: (driveId: string) => boolean;
   getArchiveSource: (driveId: string, path: string) => FileItem | undefined;
   getFileById: (id: string) => FileItem | undefined;
   extractArchive: (
@@ -53,6 +55,7 @@ export function createCopyMoveOps(deps: CopyMoveDeps) {
     normalizePath,
     childAbsolutePath,
     isSystemDrive,
+    isReadOnlyDrive,
     getArchiveSource,
     getFileById,
     extractArchive,
@@ -72,6 +75,7 @@ export function createCopyMoveOps(deps: CopyMoveDeps) {
     onFiles?: (files: FileProgressEntry[]) => void,
   ): Promise<FileItem | undefined> {
     if (getArchiveSource(targetDriveId, targetPath)) throw new Error(tGlobal('zipReadOnly'));
+    if (isReadOnlyDrive(targetDriveId)) throw new Error(tGlobal('driveReadOnly'));
     const file = getFileById(fileId);
     if (file?.archiveRoot) {
       const source = getArchiveSource(file.driveId, file.path)!;
@@ -207,7 +211,9 @@ export function createCopyMoveOps(deps: CopyMoveDeps) {
   ): Promise<boolean> {
     if (getFileById(fileId)?.archiveRoot || getArchiveSource(targetDriveId, targetPath))
       throw new Error(tGlobal('zipReadOnly'));
+    if (isReadOnlyDrive(targetDriveId)) throw new Error(tGlobal('driveReadOnly'));
     const file = state.files.find((f) => f.id === fileId);
+    if (file && isReadOnlyDrive(file.driveId)) throw new Error(tGlobal('driveReadOnly'));
     if (!file) {
       log.warn('Move skipped: no catalogue entry for', fileId);
       return false;

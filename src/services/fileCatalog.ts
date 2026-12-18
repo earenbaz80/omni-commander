@@ -27,6 +27,8 @@ export interface CatalogueOpsDeps {
   state: CatalogueState;
   normalizePath: (path: string) => string;
   isSystemDrive: (driveId: string) => boolean;
+  /** A drive the user may read from but not write to, such as a phone. */
+  isReadOnlyDrive: (driveId: string) => boolean;
   absoluteForDrive: (driveId: string, targetPath: string) => string;
   childAbsolutePath: (parentPath: string, childName: string) => string;
   realAbsolutePath: (file: FileItem) => string;
@@ -57,6 +59,7 @@ export function createCatalogOps(deps: CatalogueOpsDeps) {
     state,
     normalizePath,
     isSystemDrive,
+    isReadOnlyDrive,
     absoluteForDrive,
     childAbsolutePath,
     realAbsolutePath,
@@ -72,6 +75,7 @@ export function createCatalogOps(deps: CatalogueOpsDeps) {
 
   function createDirectory(driveId: string, parentPath: string, dirName: string): FileItem {
     if (getArchiveSource(driveId, parentPath)) throw new Error(tGlobal('zipReadOnly'));
+    if (isReadOnlyDrive(driveId)) throw new Error(tGlobal('driveReadOnly'));
     const cleanName = dirName.replace(/[\\/:*?"<>|]/g, '').trim();
     if (!cleanName) throw new Error('Invalid directory name');
 
@@ -120,6 +124,7 @@ export function createCatalogOps(deps: CatalogueOpsDeps) {
 
   function createFile(driveId: string, parentPath: string, fileName: string, content: string = ''): FileItem {
     if (getArchiveSource(driveId, parentPath)) throw new Error(tGlobal('zipReadOnly'));
+    if (isReadOnlyDrive(driveId)) throw new Error(tGlobal('driveReadOnly'));
     const cleanName = fileName.trim();
     if (!cleanName) throw new Error('Invalid file name');
 
@@ -171,6 +176,7 @@ export function createCatalogOps(deps: CatalogueOpsDeps) {
     if (getFileById(fileId)?.archiveRoot) throw new Error(tGlobal('zipReadOnly'));
     const file = state.files.find((f) => f.id === fileId);
     if (!file) throw new Error('File not found');
+    if (isReadOnlyDrive(file.driveId)) throw new Error(tGlobal('driveReadOnly'));
 
     file.content = content;
     file.contentEncoding = 'utf8';
@@ -190,6 +196,7 @@ export function createCatalogOps(deps: CatalogueOpsDeps) {
     if (getFileById(fileId)?.archiveRoot) throw new Error(tGlobal('zipReadOnly'));
     const file = state.files.find((f) => f.id === fileId);
     if (!file) throw new Error('Item not found');
+    if (isReadOnlyDrive(file.driveId)) throw new Error(tGlobal('driveReadOnly'));
 
     const clean = newFullName.trim();
     if (!clean) throw new Error('Invalid name');
@@ -243,6 +250,7 @@ export function createCatalogOps(deps: CatalogueOpsDeps) {
     if (getFileById(fileId)?.archiveRoot) throw new Error(tGlobal('zipReadOnly'));
     const file = state.files.find((f) => f.id === fileId);
     if (!file) return;
+    if (isReadOnlyDrive(file.driveId)) throw new Error(tGlobal('driveReadOnly'));
 
     const isReal = isSystemDrive(file.driveId);
 
@@ -288,6 +296,7 @@ export function createCatalogOps(deps: CatalogueOpsDeps) {
   ): Promise<void> {
     const real = items.filter((item) => isSystemDrive(item.driveId));
     if (items.some((item) => item.archiveRoot)) throw new Error(tGlobal('zipReadOnly'));
+    if (items.some((item) => isReadOnlyDrive(item.driveId))) throw new Error(tGlobal('driveReadOnly'));
     const virtual = items.filter((item) => !isSystemDrive(item.driveId));
 
     for (const item of virtual) {

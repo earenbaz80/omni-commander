@@ -229,7 +229,12 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
           }
         })();
       }}
-      canSendTo={!!item && fsEngine.isSystemDrive(item.driveId) && !item.archiveRoot}
+      canSendTo={
+        !!item &&
+        fsEngine.isSystemDrive(item.driveId) &&
+        !item.archiveRoot &&
+        !fsEngine.getDrive(item.driveId)?.readOnly
+      }
       onOpenInApp={(target) => {
         if (!item) return;
         if (target === 'terminal') {

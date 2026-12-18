@@ -28,6 +28,7 @@ function registerTransferRoutes(app, deps) {
     clampCleanupDays,
     scanCleanup,
     runCleanup,
+    mtp = null,
   } = deps;
 
   /**
@@ -44,7 +45,17 @@ function registerTransferRoutes(app, deps) {
   const transfer = (op) => async (req, res) => {
     try {
       const body = req.body || {};
-      const sources = (body.sources || []).map(assertSafePath);
+      const sources = (body.sources || []).map((value) => {
+        // A phone entry is addressed by its MTP pseudo path, which the path
+        // guard refuses by design; the MTP adapter validates and confines it.
+        if (mtp && mtp.isMtpPath(value)) {
+          const canonical = mtp.canonicalPath(value);
+          if (!canonical) throw new Error(`Unsafe path: ${String(value)}`);
+          if (op === 'move') throw new Error('Moving from a phone is not supported; copy the items instead');
+          return canonical;
+        }
+        return assertSafePath(value);
+      });
       // Moving a volume root would copy the whole drive and then delete its
       // origin; the destination may still be a root, which is just a folder.
       if (op === 'move') {
@@ -61,6 +72,9 @@ function registerTransferRoutes(app, deps) {
         throw new Error(`Target is not a directory: ${targetDir} (received "${body.targetDir}")`);
       }
       for (const src of sources) {
+        // A phone path can never equal the local target folder, and the path
+        // policy only compares local paths.
+        if (mtp && mtp.isMtpPath(src)) continue;
         if (samePath(src, targetDir)) {
           throw new Error(`Source and target are the same: ${src}`);
         }

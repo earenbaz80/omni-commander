@@ -20,6 +20,7 @@ const READ_BYTES_LIMIT = (() => {
   return Number.isFinite(configured) && configured > 0 ? Math.floor(configured) : DEFAULT_READ_BYTES_LIMIT;
 })();
 
+const os = require('node:os');
 const { renameWithRetry } = require('../fsRetry.cjs');
 
 function registerFileRoutes(app, deps) {
@@ -36,6 +37,7 @@ function registerFileRoutes(app, deps) {
     createShortcut,
     copyIntoFolder,
     uniqueName,
+    mtp = null,
   } = deps;
 
   app.post('/api/fs/mkdir', async (req, res) => {
@@ -236,9 +238,19 @@ function registerFileRoutes(app, deps) {
    *   that forgot to say how much it needed.
    */
   app.post('/api/fs/read-bytes', async (req, res) => {
+    let stagingDir = null;
     try {
       const body = req.body || {};
-      const target = assertSafePath(body.path);
+      const requested = String(body.path || '');
+      let target;
+      if (mtp && mtp.isMtpPath(requested)) {
+        const canonical = mtp.canonicalPath(requested);
+        if (!canonical) throw new Error('Unsafe path: invalid phone path');
+        stagingDir = await mtp.tempDir('omni-mtp-read-');
+        target = await mtp.stageEntry(canonical, stagingDir);
+      } else {
+        target = assertSafePath(requested);
+      }
       const maxBytes = Number(body.maxBytes);
       if (Number.isFinite(maxBytes) && maxBytes > 0) {
         const wanted = Math.min(Math.floor(maxBytes), READ_BYTES_LIMIT);
@@ -268,6 +280,8 @@ function registerFileRoutes(app, deps) {
       res.type('application/octet-stream').send(bytes);
     } catch (err) {
       res.status(400).json({ error: err.message });
+    } finally {
+      if (stagingDir) await fs.promises.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
     }
   });
 }

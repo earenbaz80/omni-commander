@@ -6,6 +6,7 @@ import {
   ChevronDown,
   HardDrive,
   Network,
+  Smartphone,
   Library,
   X,
   Search,
@@ -629,6 +630,8 @@ export const TreeNavigationPane: React.FC<TreeNavigationPaneProps> = ({
                       </button>
                       {network ? (
                         <Network className="w-3.5 h-3.5 shrink-0" style={{ color: theme.accent }} />
+                      ) : drive.type === 'mtp' ? (
+                        <Smartphone className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                       ) : (
                         <HardDrive className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                       )}

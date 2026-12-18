@@ -1051,6 +1051,7 @@ export const de = {
   lockDefaultUser: 'Standardbenutzer:',
   driveNoRealDrives: 'Keine echten Systemlaufwerke erkannt.',
   driveOffline: 'Nicht verbunden (das Netzlaufwerk antwortet nicht)',
+  driveReadOnly: 'Dieses Gerät ist schreibgeschützt. Kopieren Sie die Dateien stattdessen in einen lokalen Ordner.',
 
   // Modaltext, der zuvor als englisches Literal im Bauteil stand.
   aboutTagline: 'Fortschrittlicher Dateimanager mit zwei Fenstern für Windows',

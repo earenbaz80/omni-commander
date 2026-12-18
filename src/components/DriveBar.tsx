@@ -1,5 +1,5 @@
 import React from 'react';
-import { HardDrive, FolderSync, Database, Cpu } from 'lucide-react';
+import { HardDrive, FolderSync, Database, Cpu, Smartphone } from 'lucide-react';
 import { Drive, DriveType } from '../types';
 import { ThemeConfig } from '../services/themeManager';
 import { soundManager } from '../services/soundEffects';
@@ -48,6 +48,8 @@ export const DriveBar: React.FC<DriveBarProps> = ({
         );
       case 'host_fs':
         return <Database className={`w-3 h-3 ${tone('text-amber-400')} inline mr-[var(--space-1)]`} />;
+      case 'mtp':
+        return <Smartphone className={`w-3 h-3 ${tone('text-emerald-400')} inline mr-[var(--space-1)]`} />;
       default:
         return <HardDrive className={`w-3 h-3 ${tone('text-blue-300')} inline mr-[var(--space-1)]`} />;
     }
@@ -93,7 +95,7 @@ export const DriveBar: React.FC<DriveBarProps> = ({
                   soundManager.playDiskAccess();
                   onSelectDrive(drive.id);
                 }}
-                title={`${drive.letter} ${drive.name}${drive.fileSystem ? ` [${drive.fileSystem}]` : ''}${drive.driveKind ? ` (${drive.driveKind})` : ''} - ${offline ? 'not connected' : `${formatBytesWithTerabytes(drive.freeBytes)} free`}`}
+                title={`${drive.letter} ${drive.name}${drive.fileSystem ? ` [${drive.fileSystem}]` : ''}${drive.driveKind ? ` (${drive.driveKind})` : ''} - ${offline ? 'not connected' : drive.type === 'mtp' ? 'phone, read-only' : `${formatBytesWithTerabytes(drive.freeBytes)} free`}`}
                 className={`${offline ? 'opacity-60 border border-dashed border-white/30 ' : ''}px-[var(--space-2)] py-[var(--space-1)] text-xs font-bold transition-all rounded flex items-center gap-[var(--space-1)] shrink-0 cursor-pointer ${
                   isSelected
                     ? 'bg-amber-400 text-black shadow-inner font-extrabold ring-1 ring-amber-300'
@@ -107,8 +109,8 @@ export const DriveBar: React.FC<DriveBarProps> = ({
           })}
       </div>
 
-      {/* Disk Space Meter */}
-      {currentDrive && (
+      {/* Disk Space Meter (a phone reports no capacity here) */}
+      {currentDrive && currentDrive.type !== 'mtp' && (
         <div className="hidden lg:flex items-center gap-[var(--space-2)] text-[11px] opacity-90 shrink-0 pl-2">
           <div className="w-16 h-2 bg-black/40 rounded-full overflow-hidden border border-white/20">
             <div
