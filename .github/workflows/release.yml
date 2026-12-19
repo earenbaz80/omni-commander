@@ -81,12 +81,37 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The commit-message check needs the base commit and the commits in
+          # this run, not just the checked-out tip.
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ matrix.node-version }}
           cache: 'npm'
+
+      # The local commit-msg hook only guards commits made with hooks installed.
+      # A clone without dependencies, a --no-verify commit or a merge created on
+      # GitHub can still bring an attribution trailer, so check the commits this
+      # run introduces before spending time on the rest of verify.
+      - name: Reject AI assistant attribution in new commits
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            node scripts/check-commit-messages.cjs --base "$PR_BASE" --head "$HEAD_SHA"
+          elif [ -n "${PUSH_BEFORE:-}" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            node scripts/check-commit-messages.cjs --base "$PUSH_BEFORE" --head "$HEAD_SHA"
+          else
+            node scripts/check-commit-messages.cjs --head "$HEAD_SHA"
+          fi
 
       # npm only warns when the runner's Node misses engines.node, so the flag
       # makes that mismatch a failed install (it also holds dependencies' claims).
