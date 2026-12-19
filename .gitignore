@@ -7,6 +7,13 @@ dev-dist/
 release/
 storybook-static/
 
+# Android build output and machine-specific SDK path
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/captures/
+
 # Test artifacts
 coverage/
 test-results/

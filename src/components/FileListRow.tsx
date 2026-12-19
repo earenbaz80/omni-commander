@@ -70,6 +70,7 @@ export const FileListRow: React.FC<FileListRowProps> = ({
     data-index={index}
     ref={measureElement}
     data-name={item.fullName || (item.ext ? `${item.name}.${item.ext}` : item.name)}
+    data-item-id={item.id}
     data-focused={isFocused}
     draggable
     onDragStart={(e) => handlers.startDrag(e, item, index)}
@@ -97,7 +98,7 @@ export const FileListRow: React.FC<FileListRowProps> = ({
       handlers.selectIndex(index);
       handlers.contextMenu(e, item);
     }}
-    className={`flex items-center px-[var(--space-2)] py-[var(--space-1)] cursor-pointer transition-all ${
+    className={`nc-file-row flex items-center px-[var(--space-2)] py-[var(--space-1)] cursor-pointer transition-all ${
       isBeingDragged
         ? 'opacity-40 ring-1 ring-dashed ring-amber-400'
         : isHoveredTarget
@@ -125,7 +126,7 @@ export const FileListRow: React.FC<FileListRowProps> = ({
     }}
   >
     <div
-      className="flex items-center gap-[var(--space-2)] shrink-0 min-w-0 pr-2"
+      className="nc-col-name flex items-center gap-[var(--space-2)] shrink-0 min-w-0 pr-2"
       style={{ width: `${colWidths.name}px`, minWidth: '44px' }}
     >
       <button
@@ -136,7 +137,7 @@ export const FileListRow: React.FC<FileListRowProps> = ({
         }}
         aria-label={`${isSelected ? t.deselectItem : t.selectItem} ${item.name}`}
         aria-pressed={isSelected}
-        className={`w-3 h-3 flex items-center justify-center rounded-[2px] border text-[9px] shrink-0 cursor-pointer ${
+        className={`nc-row-check w-3 h-3 flex items-center justify-center rounded-[2px] border text-[9px] shrink-0 cursor-pointer ${
           isSelected
             ? 'bg-amber-400 text-black border-amber-300 font-extrabold'
             : 'border-white/30 opacity-40 hover:opacity-100'
@@ -179,31 +180,34 @@ export const FileListRow: React.FC<FileListRowProps> = ({
     </div>
 
     <div
-      className="text-center shrink-0 uppercase opacity-90 truncate font-semibold"
+      className="nc-col-ext text-center shrink-0 uppercase opacity-90 truncate font-semibold"
       style={{ width: `${colWidths.ext}px`, minWidth: '44px' }}
     >
       {item.isDirectory ? '' : item.ext}
     </div>
     <div
-      className="text-left shrink-0 truncate opacity-90 text-[11px] px-1"
+      className="nc-col-type text-left shrink-0 truncate opacity-90 text-[11px] px-1"
       style={{ width: `${colWidths.type}px`, minWidth: '72px' }}
     >
       {getItemType(item, t)}
     </div>
 
-    <div className="text-right shrink-0 tabular-nums px-1" style={{ width: `${colWidths.size}px`, minWidth: '64px' }}>
+    <div
+      className="nc-col-size text-right shrink-0 tabular-nums px-1"
+      style={{ width: `${colWidths.size}px`, minWidth: '64px' }}
+    >
       {formatSize(item, t)}
     </div>
 
     <div
-      className="text-center shrink-0 opacity-80 text-[11px] tabular-nums"
+      className="nc-col-date text-center shrink-0 opacity-80 text-[11px] tabular-nums"
       style={{ width: `${colWidths.date}px`, minWidth: '96px' }}
     >
       {item.modifiedAt.substring(0, 16)}
     </div>
 
     <div
-      className="text-center shrink-0 opacity-70 text-[10px] hidden sm:block tracking-widest"
+      className="nc-col-attr text-center shrink-0 opacity-70 text-[10px] hidden sm:block tracking-widest"
       style={{ width: `${colWidths.attr}px`, minWidth: '44px' }}
     >
       {formatAttributes(item)}

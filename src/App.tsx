@@ -15,6 +15,8 @@ import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useModalStack } from './hooks/useModalStack';
 import { useSettings } from './hooks/useSettings';
 import { useSplitter } from './hooks/useSplitter';
+import { resolvePaneLayout, useDeviceLayout } from './hooks/useDeviceLayout';
+import { MobilePaneSwitcher } from './components/MobilePaneSwitcher';
 import { useDrives } from './hooks/useDrives';
 import { useElevation } from './hooks/useElevation';
 import { useAppLock } from './hooks/useAppLock';
@@ -140,13 +142,15 @@ export default function App() {
   // MS-DOS Command History
   const [commandHistory, setCommandHistory] = useState<CommandHistoryItem[]>([]);
 
+  // Phones and folded foldables show one pane at full size; a foldable opened
+  // flat exposes two viewport segments, and the hinge decides which way the two
+  // panes are arranged (columns across a vertical hinge, rows across a
+  // horizontal one). A desktop window keeps the layout the user picked.
+  const deviceLayout = useDeviceLayout();
   // Panels can be arranged side by side (the historical layout) or stacked,
   // which is what a wide monitor wants: two full-width panes instead of two
   // narrow columns. The splitter follows whichever axis is on screen.
-  const stackedPanels = settings.splitLayout === 'vertical';
-  // Single-pane mode keeps one side on screen at a time. Tab still switches the
-  // active panel, which is also what decides which side is the visible one.
-  const singlePane = settings.splitLayout === 'single';
+  const { autoSingle, stackedPanels, singlePane, showFunctionBar } = resolvePaneLayout(deviceLayout, settings);
 
   // Manual Panel Resizing State
   const {
@@ -417,7 +421,16 @@ export default function App() {
 
   return (
     <div
-      className="flex flex-col h-screen w-screen overflow-hidden font-mono select-none relative"
+      className="nc-app-shell flex flex-col overflow-hidden font-mono select-none relative"
+      data-device-layout={
+        deviceLayout.foldColumns
+          ? 'fold-columns'
+          : deviceLayout.foldRows
+            ? 'fold-rows'
+            : autoSingle
+              ? 'compact'
+              : 'wide'
+      }
       style={{
         backgroundColor: currentTheme.bgApp,
         color: currentTheme.itemText,
@@ -465,7 +478,19 @@ export default function App() {
         setLauncherOnly={setLauncherOnly}
         stackedPanels={stackedPanels}
         singlePane={singlePane}
+        compact={autoSingle}
       />
+
+      {autoSingle && (
+        <MobilePaneSwitcher
+          theme={currentTheme}
+          lang={lang}
+          activePanel={activePanel}
+          setActivePanel={setActivePanel}
+          leftTab={leftTab}
+          rightTab={rightTab}
+        />
+      )}
 
       {/* 2. Main Dual-Panel Viewport */}
 
@@ -591,7 +616,7 @@ export default function App() {
       )}
 
       {/* 5. Bottom F1..F10 Function Key Bar */}
-      {settings.showFunctionBar && (
+      {showFunctionBar && (
         <FunctionKeyBar
           theme={currentTheme}
           lang={lang}

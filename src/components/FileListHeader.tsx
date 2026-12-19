@@ -100,7 +100,7 @@ export const FileListHeader: React.FC<FileListHeaderProps> = ({
       <div
         onClick={() => onSort('name')}
         onDoubleClick={() => autoSizeColumn('name')}
-        className="flex items-center cursor-pointer hover:opacity-80 transition-opacity shrink-0 relative pr-1"
+        className="nc-col-name flex items-center cursor-pointer hover:opacity-80 transition-opacity shrink-0 relative pr-1"
         style={{ width: `${colWidths.name}px`, minWidth: '44px' }}
       >
         <span className="truncate">{t.name}</span>
@@ -113,7 +113,7 @@ export const FileListHeader: React.FC<FileListHeaderProps> = ({
           <div
             onClick={() => onSort('ext')}
             onDoubleClick={() => autoSizeColumn('ext')}
-            className="text-center cursor-pointer hover:opacity-80 transition-opacity shrink-0 relative"
+            className="nc-col-ext text-center cursor-pointer hover:opacity-80 transition-opacity shrink-0 relative"
             style={{ width: `${colWidths.ext}px`, minWidth: '44px' }}
           >
             <span>{t.ext}</span>
@@ -122,7 +122,7 @@ export const FileListHeader: React.FC<FileListHeaderProps> = ({
           </div>
           <div
             onDoubleClick={() => autoSizeColumn('type')}
-            className="text-left shrink-0 px-1 opacity-90 font-semibold relative"
+            className="nc-col-type text-left shrink-0 px-1 opacity-90 font-semibold relative"
             style={{ width: `${colWidths.type}px`, minWidth: '72px' }}
           >
             {t.colType}
@@ -132,7 +132,7 @@ export const FileListHeader: React.FC<FileListHeaderProps> = ({
           <div
             onClick={() => onSort('size')}
             onDoubleClick={() => autoSizeColumn('size')}
-            className="text-right cursor-pointer hover:opacity-80 transition-opacity shrink-0 px-1 relative"
+            className="nc-col-size text-right cursor-pointer hover:opacity-80 transition-opacity shrink-0 px-1 relative"
             style={{ width: `${colWidths.size}px`, minWidth: '64px' }}
           >
             <span>{t.size}</span>
@@ -143,7 +143,7 @@ export const FileListHeader: React.FC<FileListHeaderProps> = ({
           <div
             onClick={() => onSort('modifiedAt')}
             onDoubleClick={() => autoSizeColumn('date')}
-            className="text-center cursor-pointer hover:opacity-80 transition-opacity shrink-0 relative"
+            className="nc-col-date text-center cursor-pointer hover:opacity-80 transition-opacity shrink-0 relative"
             style={{ width: `${colWidths.date}px`, minWidth: '96px' }}
           >
             <span>{t.date}</span>
@@ -155,7 +155,7 @@ export const FileListHeader: React.FC<FileListHeaderProps> = ({
 
           <div
             onDoubleClick={() => autoSizeColumn('attr')}
-            className="text-center shrink-0 hidden sm:block relative"
+            className="nc-col-attr text-center shrink-0 hidden sm:block relative"
             style={{ width: `${colWidths.attr}px`, minWidth: '44px' }}
           >
             <span>{t.attr}</span>

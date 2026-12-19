@@ -15,6 +15,7 @@ import { FileListGrid } from './FileListGrid';
 import { FileListRow, type FileListHandlers } from './FileListRow';
 import { getItemTextColor } from './fileListDisplay';
 import { appendPath, isPathAtOrInside } from '../services/platform';
+import { isCoarsePointer } from '../hooks/useDeviceLayout';
 
 const THUMB_MIN = 48;
 const THUMB_MAX = 192;
@@ -93,6 +94,10 @@ const FileListComponent: React.FC<FileListProps> = ({
   const filterInputRef = useRef<HTMLInputElement>(null);
   const [thumbSize, setThumbSize] = useState(THUMB_DEFAULT);
   const [containerWidth, setContainerWidth] = useState(0);
+  // Touch screens need taller rows to hit with a finger; the virtualizer estimate
+  // matches the CSS variable so the first paint does not overlap rows.
+  const [coarse] = useState(() => isCoarsePointer());
+  const rowHeight = coarse ? 44 : 24;
 
   const [colWidths, setColWidths] = useState<Record<string, number>>(() => loadColumnWidths());
 
@@ -104,7 +109,7 @@ const FileListComponent: React.FC<FileListProps> = ({
   const rowVirtualizer = useVirtualizer({
     count: items.length,
     getScrollElement: () => listContainerRef.current,
-    estimateSize: () => 24,
+    estimateSize: () => rowHeight,
     overscan: 8,
   });
 
@@ -126,7 +131,7 @@ const FileListComponent: React.FC<FileListProps> = ({
     count: gridRowCount,
     getScrollElement: () => listContainerRef.current,
     estimateSize: () => {
-      if (viewMode === 'brief') return 34;
+      if (viewMode === 'brief') return coarse ? 44 : 34;
       if (viewMode === 'thumbnails') return thumbSize + 70;
       if (viewMode === 'gallery') return thumbSize + 130;
       return 34;
@@ -158,6 +163,65 @@ const FileListComponent: React.FC<FileListProps> = ({
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
   }, []);
+
+  // Long press on a touch screen opens the same context menu as a right click.
+  // Pressing a folder or file and holding must not start the drag or open the
+  // item; a short tap still selects, and a double tap opens.
+  const touchTimerRef = useRef<number | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number; idx: number } | null>(null);
+  const suppressClickRef = useRef(false);
+
+  const clearTouchTimer = () => {
+    if (touchTimerRef.current !== null) {
+      window.clearTimeout(touchTimerRef.current);
+      touchTimerRef.current = null;
+    }
+    touchStartRef.current = null;
+  };
+
+  useEffect(() => clearTouchTimer, []);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length !== 1) {
+      clearTouchTimer();
+      return;
+    }
+    const target = (e.target as Element | null)?.closest?.('[data-item-id]');
+    if (!target || (e.target as Element | null)?.closest?.('button')) return;
+    const idx = items.findIndex((item) => item.id === target.getAttribute('data-item-id'));
+    if (idx < 0) return;
+    const touch = e.touches[0];
+    clearTouchTimer();
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY, idx };
+    touchTimerRef.current = window.setTimeout(() => {
+      touchTimerRef.current = null;
+      const start = touchStartRef.current;
+      if (!start) return;
+      const item = items[start.idx];
+      if (!item) return;
+      suppressClickRef.current = true;
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 700);
+      soundManager.playKeyTick();
+      onSelectIndex(start.idx);
+      const point = {
+        clientX: start.x,
+        clientY: start.y,
+        preventDefault() {},
+        stopPropagation() {},
+      } as unknown as React.MouseEvent;
+      onContextMenu(point, item);
+    }, 500);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    const start = touchStartRef.current;
+    if (!start || !e.touches.length) return;
+    const dx = Math.abs(e.touches[0].clientX - start.x);
+    const dy = Math.abs(e.touches[0].clientY - start.y);
+    if (dx > 10 || dy > 10) clearTouchTimer();
+  };
 
   // HTML5 Drag & Drop visual state
   const [isDragOverPanel, setIsDragOverPanel] = useState(false);
@@ -417,6 +481,16 @@ const FileListComponent: React.FC<FileListProps> = ({
         className="flex-1 min-h-0 min-w-full overflow-y-auto overflow-x-auto focus:outline-none p-0.5 space-y-[1px]"
         tabIndex={0}
         onContextMenu={(e) => onContextMenu(e, null)}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={clearTouchTimer}
+        onTouchCancel={clearTouchTimer}
+        onClickCapture={(e) => {
+          if (!suppressClickRef.current) return;
+          suppressClickRef.current = false;
+          e.preventDefault();
+          e.stopPropagation();
+        }}
         onDragOver={handleDragOverContainer}
         onDragLeave={handleDragLeaveContainer}
         onDrop={(e) => handleDrop(e)}

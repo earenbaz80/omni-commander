@@ -46,6 +46,8 @@ export interface WindowChromeProps {
   stackedPanels: boolean;
   /** The window shows a single pane; the layout button then offers the way out. */
   singlePane?: boolean;
+  /** A compact screen picks the layout itself, so the manual switch is hidden. */
+  compact?: boolean;
 }
 
 /**
@@ -90,6 +92,7 @@ export const WindowChrome: React.FC<WindowChromeProps> = ({
   setLauncherOnly,
   stackedPanels,
   singlePane = false,
+  compact = false,
 }) => {
   const t = getTranslations(lang);
 
@@ -213,6 +216,7 @@ export const WindowChrome: React.FC<WindowChromeProps> = ({
         onLauncherDismiss={() => setLauncherOnly(false)}
         panelStacked={stackedPanels}
         panelSingle={singlePane}
+        compact={compact}
         onTogglePanelLayout={() =>
           setSettings((s) => ({
             ...s,

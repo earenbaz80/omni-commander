@@ -1,5 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import { startServer, type TestServer } from '@/scripts/serverHarness';
@@ -32,8 +34,61 @@ const lanIPv4 = (): string | null => {
   return null;
 };
 
+/**
+ * Local addresses a listening TCP socket for `port` is bound to, read from the
+ * OS socket table. Connecting to this machine's own LAN address can be dropped
+ * by the Windows firewall even when the server listens on 0.0.0.0, so a
+ * successful or failed connect cannot prove the bind address. Returns null on
+ * a platform whose table the helper does not know how to read.
+ */
+const listeningHostsFor = (port: number): string[] | null => {
+  try {
+    if (process.platform === 'win32') {
+      const out = execFileSync('netstat', ['-ano', '-p', 'TCP'], { encoding: 'utf8' });
+      const hosts: string[] = [];
+      for (const line of out.split(/\r?\n/)) {
+        const parts = line.trim().split(/\s+/);
+        if (parts[0] !== 'TCP' || parts.length < 4) continue;
+        const local = parts[1];
+        const foreign = parts[2];
+        const at = local.lastIndexOf(':');
+        if (at < 0 || Number(local.slice(at + 1)) !== port) continue;
+        if (foreign !== '0.0.0.0:0' && foreign !== '[::]:0') continue;
+        hosts.push(local.slice(0, at));
+      }
+      return hosts;
+    }
+    if (process.platform === 'linux') {
+      const hosts: string[] = [];
+      for (const file of ['/proc/net/tcp', '/proc/net/tcp6']) {
+        let text = '';
+        try {
+          text = readFileSync(file, 'utf8');
+        } catch {
+          continue;
+        }
+        for (const line of text.split('\n').slice(1)) {
+          const cols = line.trim().split(/\s+/);
+          if (cols.length < 4 || cols[3] !== '0A') continue;
+          const [hexAddress, hexPort] = cols[1].split(':');
+          if (parseInt(hexPort, 16) !== port) continue;
+          if (hexAddress === '0100007F') hosts.push('127.0.0.1');
+          else if (/^0+$/.test(hexAddress)) hosts.push('0.0.0.0');
+          else hosts.push(hexAddress);
+        }
+      }
+      return hosts;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+};
+
 beforeAll(async () => {
-  server = await startServer();
+  // Explicitly off: a LAN variable exported in the shell must not turn this
+  // suite's default-binding assertions green by accident.
+  server = await startServer({ env: { OMNI_LAN: '' } });
 }, 30000);
 
 afterAll(async () => {
@@ -52,5 +107,20 @@ describe('local API binding', () => {
       return;
     }
     expect(await tryConnect(ip, server.port)).toBe(false);
+  });
+
+  it('refuses an Origin that names a LAN address while OMNI_LAN is off', async () => {
+    const ip = lanIPv4() ?? '192.168.1.50';
+    const response = await fetch(server.url('/api/drives'), {
+      headers: { Origin: `http://${ip}:${server.port}` },
+    });
+    expect(response.status).toBe(403);
+  });
+
+  it('binds only to loopback when OMNI_LAN is not set', () => {
+    const hosts = listeningHostsFor(server.port);
+    if (hosts === null) return;
+    expect(hosts.length).toBeGreaterThan(0);
+    expect(hosts.every((host) => host === '127.0.0.1' || host === '[::1]')).toBe(true);
   });
 });

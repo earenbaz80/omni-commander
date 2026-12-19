@@ -143,7 +143,7 @@ export const FunctionKeyBar: React.FC<FunctionKeyBarProps> = ({
 
   return (
     <div
-      className="grid grid-cols-5 sm:grid-cols-10 gap-[var(--space-1)] p-[var(--space-1)] border-t shrink-0 select-none font-mono text-[11px] font-bold"
+      className="nc-fkey-bar grid grid-cols-5 sm:grid-cols-10 gap-[var(--space-1)] p-[var(--space-1)] border-t shrink-0 select-none font-mono text-[11px] font-bold"
       style={{
         backgroundColor: theme.bgApp,
         borderColor: theme.borderPanel,

@@ -18,6 +18,8 @@ export function sessionTokenHeader(): Record<string, string> {
   return token ? { 'x-omni-token': String(token) } : {};
 }
 
+let lanReloadRequested = false;
+
 export async function fetchWithRetry(
   url: string,
   options?: RequestInit & { timeoutMs?: number; retries?: number },
@@ -51,6 +53,22 @@ export async function fetchWithRetry(
         signal: controller.signal,
       });
       if (response.ok) return response;
+      // LAN pairing expired or was never done: reload so the server can show
+      // its pairing form. One reload per page load; the form itself makes no
+      // API calls, so a wrong code cannot loop here.
+      if (
+        response.status === 401 &&
+        response.headers.get('x-omni-lan-auth') === 'required' &&
+        typeof window !== 'undefined' &&
+        !lanReloadRequested
+      ) {
+        lanReloadRequested = true;
+        try {
+          window.location.reload();
+        } catch {
+          // A test environment without navigation: just surface the 401.
+        }
+      }
       // Retry on server errors (5xx)
       if (response.status >= 500 && attempt < retries) {
         lastError = new Error(`HTTP ${response.status}`);

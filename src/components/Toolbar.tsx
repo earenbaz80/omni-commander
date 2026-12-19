@@ -57,6 +57,8 @@ interface ToolbarProps {
   panelStacked?: boolean;
   /** True while only the active pane is on screen. */
   panelSingle?: boolean;
+  /** Compact screens choose the pane layout from the viewport, not the menu. */
+  compact?: boolean;
   onTogglePanelLayout?: () => void;
   /**
    * Which commands to show, in order. Undefined means all of them: that is what
@@ -95,6 +97,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onLauncherDismiss,
   panelStacked = false,
   panelSingle = false,
+  compact = false,
   onTogglePanelLayout,
   toolbarItems,
 }) => {
@@ -308,27 +311,28 @@ export const Toolbar: React.FC<ToolbarProps> = ({
      tooltip already did: it used to show the layout already on screen, so the
      button read as "go to columns" while it went to rows.
     */
-    layout: onTogglePanelLayout ? (
-      <button
-        onClick={() => {
-          soundManager.playKeyTick();
-          onTogglePanelLayout();
-        }}
-        className={`px-[var(--space-2)] py-[var(--space-1)] rounded border cursor-pointer ${
-          panelSingle || panelStacked ? 'bg-amber-400 text-black border-amber-300 font-bold' : 'bg-black/20'
-        }`}
-        title={panelSingle ? t.panelLayoutColumns : panelStacked ? t.panelLayoutSingle : t.panelLayoutRows}
-        aria-pressed={panelSingle || panelStacked}
-      >
-        {panelSingle ? (
-          <Columns2 className="w-4 h-4" />
-        ) : panelStacked ? (
-          <Square className="w-4 h-4" />
-        ) : (
-          <Rows2 className="w-4 h-4" />
-        )}
-      </button>
-    ) : null,
+    layout:
+      !compact && onTogglePanelLayout ? (
+        <button
+          onClick={() => {
+            soundManager.playKeyTick();
+            onTogglePanelLayout();
+          }}
+          className={`px-[var(--space-2)] py-[var(--space-1)] rounded border cursor-pointer ${
+            panelSingle || panelStacked ? 'bg-amber-400 text-black border-amber-300 font-bold' : 'bg-black/20'
+          }`}
+          title={panelSingle ? t.panelLayoutColumns : panelStacked ? t.panelLayoutSingle : t.panelLayoutRows}
+          aria-pressed={panelSingle || panelStacked}
+        >
+          {panelSingle ? (
+            <Columns2 className="w-4 h-4" />
+          ) : panelStacked ? (
+            <Square className="w-4 h-4" />
+          ) : (
+            <Rows2 className="w-4 h-4" />
+          )}
+        </button>
+      ) : null,
     /*
       One entry point for the disposable folders. It replaces a pair of buttons
       that did not do what they said: the "%TEMP%" one opened the disk usage
@@ -391,7 +395,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
   return (
     <div
-      className="flex items-center gap-[var(--space-1)] px-[var(--space-2)] py-[var(--space-1)] border-b shrink-0 flex-wrap"
+      className="nc-toolbar flex items-center gap-[var(--space-1)] px-[var(--space-2)] py-[var(--space-1)] border-b shrink-0 flex-wrap"
       style={{ backgroundColor: currentTheme.headerBg, borderColor: currentTheme.borderPanel }}
     >
       {resolveToolbarItems(toolbarItems).map((id) => (

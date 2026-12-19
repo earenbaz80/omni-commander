@@ -168,7 +168,7 @@ export const DualPaneView: React.FC<DualPaneViewProps> = ({
 
   if (single) {
     return (
-      <div id="dual-panel-container" className="flex-1 flex flex-col min-h-0 relative p-1 gap-1">
+      <div id="dual-panel-container" className="nc-dual-panes flex-1 flex flex-col min-h-0 relative p-1 gap-1">
         {renderPane(activePanel, activePanel === 'left' ? left : right, 100, false)}
       </div>
     );
@@ -177,7 +177,7 @@ export const DualPaneView: React.FC<DualPaneViewProps> = ({
   return (
     <div
       id="dual-panel-container"
-      className={`flex-1 flex ${stacked ? 'flex-col' : 'flex-col md:flex-row'} min-h-0 relative p-1 gap-1`}
+      className={`nc-dual-panes flex-1 flex ${stacked ? 'flex-col' : 'flex-col md:flex-row'} min-h-0 relative p-1 gap-1`}
     >
       {renderPane('left', left, ratio)}
 

@@ -182,7 +182,7 @@ export const HeaderMenuBar: React.FC<HeaderMenuBarProps> = ({
       ref={menuRef}
       onMouseEnter={cancelScheduledClose}
       onMouseLeave={scheduleClose}
-      className="nc-drag flex items-center justify-between px-[var(--space-2)] py-[var(--space-1)] text-xs select-none border-b shrink-0 z-30 font-mono tracking-wide"
+      className="nc-header-menu nc-drag flex items-center justify-between px-[var(--space-2)] py-[var(--space-1)] text-xs select-none border-b shrink-0 z-30 font-mono tracking-wide"
       style={{
         backgroundColor: theme.headerBg,
         color: theme.headerText,
@@ -190,9 +190,9 @@ export const HeaderMenuBar: React.FC<HeaderMenuBarProps> = ({
       }}
     >
       {/* Left zone: Frameless window controls + Brand & Menus */}
-      <div className="flex items-center gap-[var(--space-1)]">
+      <div className="flex items-center gap-[var(--space-1)] min-w-0 flex-1 overflow-x-auto no-scrollbar">
         {(onMinimizeWindow || onMaximizeWindow || onCloseWindow) && (
-          <div className="flex items-center gap-0.5 mr-2 pr-2 border-r border-white/20 shrink-0">
+          <div className="hidden sm:flex items-center gap-0.5 mr-2 pr-2 border-r border-white/20 shrink-0">
             <button
               onClick={onMinimizeWindow}
               className="p-0.5 hover:bg-black/30 rounded transition-colors cursor-pointer"
@@ -219,22 +219,22 @@ export const HeaderMenuBar: React.FC<HeaderMenuBarProps> = ({
 
         {/* The brand stays on one line: when the header runs out of room the box
             shrinks and the name scrolls sideways instead of wrapping. */}
-        <div className="nc-scroll-x flex items-center gap-[var(--space-1)] font-bold px-[var(--space-2)] py-[var(--space-1)] mr-2 rounded bg-black/20 min-w-0 overflow-x-auto">
+        <div className="nc-scroll-x hidden sm:flex items-center gap-[var(--space-1)] font-bold px-[var(--space-2)] py-[var(--space-1)] mr-2 rounded bg-black/20 min-w-0 overflow-x-auto">
           <span className="font-semibold whitespace-nowrap">{t.appName}</span>
         </div>
 
         {/* Menu items */}
-        <div className="relative inline-block" onMouseEnter={() => enterMenu('left')}>
+        <div className="relative inline-block shrink-0" onMouseEnter={() => enterMenu('left')}>
           <button
             onClick={() => handleMenuClick('left')}
-            className={`px-[var(--space-2)] py-[var(--space-1)] hover:bg-black/20 transition-colors uppercase font-medium ${openMenu === 'left' ? 'bg-black/30 font-bold' : ''}`}
+            className={`px-[var(--space-1)] sm:px-[var(--space-2)] py-[var(--space-1)] hover:bg-black/20 transition-colors uppercase font-medium whitespace-nowrap ${openMenu === 'left' ? 'bg-black/30 font-bold' : ''}`}
           >
             <u>{t.menuLeft.charAt(0)}</u>
             {t.menuLeft.slice(1)}
           </button>
           {openMenu === 'left' && (
             <div
-              className="absolute left-0 mt-0.5 w-56 shadow-2xl border py-1 z-50 text-xs font-mono"
+              className="nc-menu-dropdown absolute left-0 mt-0.5 w-56 shadow-2xl border py-1 z-50 text-xs font-mono"
               style={{ backgroundColor: theme.modalBg, color: theme.itemText, borderColor: theme.borderPanel }}
             >
               <button
@@ -270,14 +270,14 @@ export const HeaderMenuBar: React.FC<HeaderMenuBarProps> = ({
         <div className="relative inline-block" onMouseEnter={() => enterMenu('files')}>
           <button
             onClick={() => handleMenuClick('files')}
-            className={`px-[var(--space-2)] py-[var(--space-1)] hover:bg-black/20 transition-colors uppercase font-medium ${openMenu === 'files' ? 'bg-black/30 font-bold' : ''}`}
+            className={`px-[var(--space-1)] sm:px-[var(--space-2)] py-[var(--space-1)] hover:bg-black/20 transition-colors uppercase font-medium whitespace-nowrap ${openMenu === 'files' ? 'bg-black/30 font-bold' : ''}`}
           >
             <u>{t.menuFiles.charAt(0)}</u>
             {t.menuFiles.slice(1)}
           </button>
           {openMenu === 'files' && (
             <div
-              className="absolute left-0 mt-0.5 w-60 shadow-2xl border py-1 z-50 text-xs font-mono"
+              className="nc-menu-dropdown absolute left-0 mt-0.5 w-60 shadow-2xl border py-1 z-50 text-xs font-mono"
               style={{ backgroundColor: theme.modalBg, color: theme.itemText, borderColor: theme.borderPanel }}
             >
               <button
@@ -349,14 +349,14 @@ export const HeaderMenuBar: React.FC<HeaderMenuBarProps> = ({
         <div className="relative inline-block" onMouseEnter={() => enterMenu('commands')}>
           <button
             onClick={() => handleMenuClick('commands')}
-            className={`px-[var(--space-2)] py-[var(--space-1)] hover:bg-black/20 transition-colors uppercase font-medium ${openMenu === 'commands' ? 'bg-black/30 font-bold' : ''}`}
+            className={`px-[var(--space-1)] sm:px-[var(--space-2)] py-[var(--space-1)] hover:bg-black/20 transition-colors uppercase font-medium whitespace-nowrap ${openMenu === 'commands' ? 'bg-black/30 font-bold' : ''}`}
           >
             <u>{t.menuCommands.charAt(0)}</u>
             {t.menuCommands.slice(1)}
           </button>
           {openMenu === 'commands' && (
             <div
-              className="absolute left-0 mt-0.5 w-60 shadow-2xl border py-1 z-50 text-xs font-mono"
+              className="nc-menu-dropdown absolute left-0 mt-0.5 w-60 shadow-2xl border py-1 z-50 text-xs font-mono"
               style={{ backgroundColor: theme.modalBg, color: theme.itemText, borderColor: theme.borderPanel }}
             >
               <button
@@ -446,14 +446,14 @@ export const HeaderMenuBar: React.FC<HeaderMenuBarProps> = ({
         <div className="relative inline-block" onMouseEnter={() => enterMenu('apps')}>
           <button
             onClick={() => handleMenuClick('apps')}
-            className={`px-[var(--space-2)] py-[var(--space-1)] hover:bg-black/20 transition-colors uppercase font-medium ${openMenu === 'apps' ? 'bg-black/30 font-bold' : ''}`}
+            className={`px-[var(--space-1)] sm:px-[var(--space-2)] py-[var(--space-1)] hover:bg-black/20 transition-colors uppercase font-medium whitespace-nowrap ${openMenu === 'apps' ? 'bg-black/30 font-bold' : ''}`}
           >
             <u>{t.menuApps.charAt(0)}</u>
             {t.menuApps.slice(1)}
           </button>
           {openMenu === 'apps' && (
             <div
-              className="absolute left-0 mt-0.5 w-60 shadow-2xl border py-1 z-50 text-xs font-mono"
+              className="nc-menu-dropdown absolute left-0 mt-0.5 w-60 shadow-2xl border py-1 z-50 text-xs font-mono"
               style={{ backgroundColor: theme.modalBg, color: theme.itemText, borderColor: theme.borderPanel }}
             >
               <button
@@ -509,17 +509,17 @@ export const HeaderMenuBar: React.FC<HeaderMenuBarProps> = ({
         </div>
 
         {/* Options menu */}
-        <div className="relative inline-block" onMouseEnter={() => enterMenu('options')}>
+        <div className="relative inline-block shrink-0" onMouseEnter={() => enterMenu('options')}>
           <button
             onClick={() => handleMenuClick('options')}
-            className={`px-[var(--space-2)] py-[var(--space-1)] hover:bg-black/20 transition-colors uppercase font-medium ${openMenu === 'options' ? 'bg-black/30 font-bold' : ''}`}
+            className={`px-[var(--space-1)] sm:px-[var(--space-2)] py-[var(--space-1)] hover:bg-black/20 transition-colors uppercase font-medium whitespace-nowrap ${openMenu === 'options' ? 'bg-black/30 font-bold' : ''}`}
           >
             <u>{t.menuOptions.charAt(0)}</u>
             {t.menuOptions.slice(1)}
           </button>
           {openMenu === 'options' && (
             <div
-              className="absolute left-0 mt-0.5 w-64 shadow-2xl border py-1 z-50 text-xs font-mono"
+              className="nc-menu-dropdown absolute left-0 mt-0.5 w-64 shadow-2xl border py-1 z-50 text-xs font-mono"
               style={{ backgroundColor: theme.modalBg, color: theme.itemText, borderColor: theme.borderPanel }}
             >
               <button
@@ -586,17 +586,17 @@ export const HeaderMenuBar: React.FC<HeaderMenuBarProps> = ({
         </div>
 
         {/* Right menu */}
-        <div className="relative inline-block" onMouseEnter={() => enterMenu('right')}>
+        <div className="relative inline-block shrink-0" onMouseEnter={() => enterMenu('right')}>
           <button
             onClick={() => handleMenuClick('right')}
-            className={`px-[var(--space-2)] py-[var(--space-1)] hover:bg-black/20 transition-colors uppercase font-medium ${openMenu === 'right' ? 'bg-black/30 font-bold' : ''}`}
+            className={`px-[var(--space-1)] sm:px-[var(--space-2)] py-[var(--space-1)] hover:bg-black/20 transition-colors uppercase font-medium whitespace-nowrap ${openMenu === 'right' ? 'bg-black/30 font-bold' : ''}`}
           >
             <u>{t.menuRight.charAt(0)}</u>
             {t.menuRight.slice(1)}
           </button>
           {openMenu === 'right' && (
             <div
-              className="absolute left-0 mt-0.5 w-56 shadow-2xl border py-1 z-50 text-xs font-mono"
+              className="nc-menu-dropdown absolute left-0 mt-0.5 w-56 shadow-2xl border py-1 z-50 text-xs font-mono"
               style={{ backgroundColor: theme.modalBg, color: theme.itemText, borderColor: theme.borderPanel }}
             >
               <button
@@ -622,17 +622,17 @@ export const HeaderMenuBar: React.FC<HeaderMenuBarProps> = ({
         </div>
 
         {/* Help menu */}
-        <div className="relative inline-block" onMouseEnter={() => enterMenu('help')}>
+        <div className="relative inline-block shrink-0" onMouseEnter={() => enterMenu('help')}>
           <button
             onClick={() => handleMenuClick('help')}
-            className={`px-[var(--space-2)] py-[var(--space-1)] hover:bg-black/20 transition-colors uppercase font-medium ${openMenu === 'help' ? 'bg-black/30 font-bold' : ''}`}
+            className={`px-[var(--space-1)] sm:px-[var(--space-2)] py-[var(--space-1)] hover:bg-black/20 transition-colors uppercase font-medium whitespace-nowrap ${openMenu === 'help' ? 'bg-black/30 font-bold' : ''}`}
           >
             <u>{t.menuHelp.charAt(0)}</u>
             {t.menuHelp.slice(1)}
           </button>
           {openMenu === 'help' && (
             <div
-              className="absolute left-0 mt-0.5 w-60 shadow-2xl border py-1 z-50 text-xs font-mono"
+              className="nc-menu-dropdown absolute left-0 mt-0.5 w-60 shadow-2xl border py-1 z-50 text-xs font-mono"
               style={{ backgroundColor: theme.modalBg, color: theme.itemText, borderColor: theme.borderPanel }}
             >
               <button
@@ -666,7 +666,7 @@ export const HeaderMenuBar: React.FC<HeaderMenuBarProps> = ({
       </div>
 
       {/* Right zone: PWA & Quick buttons */}
-      <div className="flex items-center gap-[var(--space-1)].5">
+      <div className="shrink-0 flex items-center gap-[var(--space-1)]">
         {/* PWA Install App Button */}
         <PWAInstallButton compact={true} lang={lang} />
 
@@ -701,7 +701,7 @@ export const HeaderMenuBar: React.FC<HeaderMenuBarProps> = ({
         <button
           onClick={toggleFullscreen}
           title={isFullscreen ? t.exitFullscreen : t.fullscreenMode}
-          className="p-1 bg-black/20 hover:bg-black/40 rounded cursor-pointer text-amber-300 transition-colors"
+          className="hidden sm:flex p-1 bg-black/20 hover:bg-black/40 rounded cursor-pointer text-amber-300 transition-colors"
         >
           {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
         </button>

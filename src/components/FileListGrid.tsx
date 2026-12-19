@@ -116,6 +116,7 @@ export const FileListGrid: React.FC<FileListGridProps> = ({
                 <div
                   key={item.id}
                   data-focused={isFocused}
+                  data-item-id={item.id}
                   draggable
                   onDragStart={(e) => handlers.startDrag(e, item, idx)}
                   onDragEnd={handlers.endDrag}
@@ -135,7 +136,7 @@ export const FileListGrid: React.FC<FileListGridProps> = ({
                     handlers.selectIndex(idx);
                     handlers.contextMenu(e, item);
                   }}
-                  className={`flex items-center gap-[var(--space-2)] px-[var(--space-2)] py-[var(--space-1)] rounded cursor-pointer truncate transition-all cv-auto ${
+                  className={`nc-grid-cell flex items-center gap-[var(--space-2)] px-[var(--space-2)] py-[var(--space-1)] rounded cursor-pointer truncate transition-all cv-auto ${
                     isBeingDragged
                       ? 'opacity-40 ring-1 ring-dashed ring-amber-400'
                       : isHoveredTarget
@@ -173,6 +174,7 @@ export const FileListGrid: React.FC<FileListGridProps> = ({
                 <div
                   key={item.id}
                   data-focused={isFocused}
+                  data-item-id={item.id}
                   draggable
                   onDragStart={(e) => handlers.startDrag(e, item, idx)}
                   onDragEnd={handlers.endDrag}
@@ -238,6 +240,7 @@ export const FileListGrid: React.FC<FileListGridProps> = ({
               <div
                 key={item.id}
                 data-focused={isFocused}
+                data-item-id={item.id}
                 draggable
                 onDragStart={(e) => handlers.startDrag(e, item, idx)}
                 onDragEnd={handlers.endDrag}
@@ -257,7 +260,7 @@ export const FileListGrid: React.FC<FileListGridProps> = ({
                   handlers.selectIndex(idx);
                   handlers.contextMenu(e, item);
                 }}
-                className={`group relative flex flex-col rounded-md border p-2 cursor-pointer transition-all overflow-hidden cv-auto ${
+                className={`nc-grid-cell group relative flex flex-col rounded-md border p-2 cursor-pointer transition-all overflow-hidden cv-auto ${
                   isBeingDragged
                     ? 'opacity-40 ring-1 ring-dashed ring-amber-400'
                     : isHoveredTarget

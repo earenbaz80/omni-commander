@@ -35,6 +35,24 @@ El servidor prefiere el 3001 (`PORT` lo cambia) y, si está ocupado, avanza hast
 
 `npm install` ejecuta `prepare`, que activa los hooks de Git (ver más abajo).
 
+## Android, teléfonos y plegables
+
+La interfaz se adapta sola al dispositivo: en pantallas estrechas (teléfono vertical o plegable cerrado) muestra un solo panel a tamaño completo con un selector de panel arriba; al desplegar un plegable usa los dos segmentos de la pantalla, en columnas si la bisagra es vertical y en filas si es horizontal. Respeta las áreas seguras (muesca y barra de gestos), usa filas y botones táctiles de 44 px, abre el menú contextual con una pulsación larga y oculta las columnas secundarias en teléfonos. El escritorio conserva su diseño de doble panel.
+
+Hay dos formas de usarla en Android, ambas contra el servidor de OmniCommander en el PC (el teléfono y el PC deben estar en la misma red Wi-Fi):
+
+```bash
+npm run build                    # genera dist/
+OMNI_LAN=1 npm run server        # escucha en LAN; muestra la URL y el código de emparejamiento
+npm run build:android            # genera android/app/build/outputs/apk/debug/app-debug.apk
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+- **App Android** (`android/`, WebView nativa): al abrirla pide la dirección que imprime el servidor (por ejemplo `http://192.168.1.100:3001`) y el código de emparejamiento que muestra la consola (por ejemplo `ABCDE-12345`). Los guarda, empareja con el PC y carga la interfaz. El menú superior permite recargar o cambiar de servidor y código. También acepta `adb shell am start -n com.omnicmd.mobile/.MainActivity --es omni_server http://IP:3001 --es omni_code ABCDE-12345`. El proyecto usa el SDK Android (compileSdk 36, minSdk 24) y Gradle 8.13; en Windows necesita un JDK 17-21 para Gradle (por ejemplo `JAVA_HOME=C:\Users\<usuario>\.jdks\jbr-21.0.11`).
+- **PWA**: abre la URL del servidor en Chrome Android e instálala desde el menú del navegador. La primera vez el servidor muestra una página de emparejamiento: escribe el código de la consola y queda guardado en una cookie `HttpOnly` durante 30 días. El manifiesto declara `orientation: any`, iconos 192/512 y máscara adaptable.
+
+**Emparejamiento y aviso de seguridad:** con `OMNI_LAN=1` el servidor atiende en toda la red local, pero toda petición que no venga de `127.0.0.1` o `localhost` exige el código de emparejamiento: por la cabecera `x-omni-token`, por la cookie que deja `POST /api/lan/pair` o por `?t=` en imágenes y vídeo. Sin código la API responde `401` y una navegación a la página muestra el formulario de emparejamiento. El código se genera al azar en cada arranque y se imprime en la consola; define `OMNI_LAN_TOKEN` para usar siempre el mismo. Los intentos fallidos se limitan a 5 por minuto y dirección. Aun así, úsalo solo en una red de confianza y nunca en Wi-Fi pública: el emparejamiento protege la API, pero el código y los archivos viajan sin cifrar por HTTP. Sin `OMNI_LAN` el servidor sigue escuchando solo en `127.0.0.1`.
+
 ## Extraer archivos comprimidos
 
 Extraer pregunta qué hacer cuando el destino ya tiene una entrada con ese nombre. El aviso es el mismo de copiar y mover: enseña las dos rutas, los dos tamaños y la fecha, y ofrece omitir, conservar ambos, sobrescribir, sobrescribir si es distinto o renombrar el archivo viejo. La respuesta vale para ese miembro y, si se marca la casilla de siempre, para los siguientes; una extracción nueva vuelve a preguntar. Mientras el aviso está abierto no se escribe nada: el fichero que ya estaba sigue entero, y cerrar el aviso cancela la extracción en lugar de dejarla parada.
@@ -47,13 +65,15 @@ La comprobación es por entrada y no hay marcha atrás: si el choque está en el
 
 Todas son opcionales. Para no repetirlas en cada orden, copia [.env.example](.env.example) a `.env`: lo cargan `npm run dev` (vía `loadEnv` de Vite) y `npm run server` (`node --env-file-if-exists`), y lo que ya esté exportado en la shell gana sobre el fichero. La app empaquetada con Electron no lo lee —arranca el servidor dentro de su propio proceso—, así que `.env` configura el flujo local, no la distribución.
 
-| Variable        | Defecto | Qué hace                                                                                                                                                                                                                            | La lee                                                                         |
-| --------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `PORT`          | `3001`  | Puerto preferido del servidor. Si está ocupado avanza hasta 25 más (`3001`-`3025`); vacío, `0` o no numérico caen al defecto.                                                                                                       | `server.cjs` y el proxy de Vite                                                |
-| `OMNI_API_PORT` | —       | Puerto real donde escucha el servidor. Lo publica `server.cjs` al arrancar; fíjalo solo si necesitas que Vite o Playwright apunten a un puerto concreto. Fijarlo para Playwright implica reutilizar el servidor que ya escuche ahí. | [vite.config.ts](vite.config.ts), [playwright.config.ts](playwright.config.ts) |
-| `E2E_UI_PORT`   | —       | Puerto de la UI en `npm run test:e2e`. Fíjalo (junto a `OMNI_API_PORT`) para que la suite use los servidores que ya tengas levantados en vez de arrancar los suyos.                                                                 | [playwright.config.ts](playwright.config.ts)                                   |
-| `OMNI_DEBUG`    | vacío   | Log de depuración del servidor en stderr con prefijo `[omni]`: sondeos de unidades, WMI, cola de trabajos. Cualquier valor no vacío lo activa, **incluido `0`**.                                                                    | `server.cjs`                                                                   |
-| `DISABLE_HMR`   | vacío   | `true` apaga solo la recarga en vivo de Vite. El servidor sigue vigilando los ficheros, así que recargar el navegador siempre trae el código actual.                                                                                | [vite.config.ts](vite.config.ts)                                               |
+| Variable         | Defecto | Qué hace                                                                                                                                                                                                                            | La lee                                                                         |
+| ---------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `PORT`           | `3001`  | Puerto preferido del servidor. Si está ocupado avanza hasta 25 más (`3001`-`3025`); vacío, `0` o no numérico caen al defecto.                                                                                                       | `server.cjs` y el proxy de Vite                                                |
+| `OMNI_API_PORT`  | —       | Puerto real donde escucha el servidor. Lo publica `server.cjs` al arrancar; fíjalo solo si necesitas que Vite o Playwright apunten a un puerto concreto. Fijarlo para Playwright implica reutilizar el servidor que ya escuche ahí. | [vite.config.ts](vite.config.ts), [playwright.config.ts](playwright.config.ts) |
+| `E2E_UI_PORT`    | —       | Puerto de la UI en `npm run test:e2e`. Fíjalo (junto a `OMNI_API_PORT`) para que la suite use los servidores que ya tengas levantados en vez de arrancar los suyos.                                                                 | [playwright.config.ts](playwright.config.ts)                                   |
+| `OMNI_DEBUG`     | vacío   | Log de depuración del servidor en stderr con prefijo `[omni]`: sondeos de unidades, WMI, cola de trabajos. Cualquier valor no vacío lo activa, **incluido `0`**.                                                                    | `server.cjs`                                                                   |
+| `OMNI_LAN`       | vacío   | `1`, `true` o `yes` escucha en `0.0.0.0` y acepta el mismo origen desde la IP del PC, para la app Android o la PWA en la misma Wi-Fi. Exige el código de emparejamiento a todo dispositivo que no sea el propio PC.                 | `server.cjs`                                                                   |
+| `OMNI_LAN_TOKEN` | vacío   | Código de emparejamiento fijo del modo LAN (solo letras y números; guiones y espacios se ignoran). Vacío: el servidor genera uno aleatorio en cada arranque y lo muestra en la consola.                                             | `server.cjs`                                                                   |
+| `DISABLE_HMR`    | vacío   | `true` apaga solo la recarga en vivo de Vite. El servidor sigue vigilando los ficheros, así que recargar el navegador siempre trae el código actual.                                                                                | [vite.config.ts](vite.config.ts)                                               |
 
 Para un valor puntual, sin `.env`:
 
@@ -79,6 +99,7 @@ Hay variables que pone el propio proceso y no se configuran a mano: `OMNI_SESSIO
 | `npm run electron:dev`          | Abre el shell de Electron sobre el proyecto.                                                           |
 | `npm run build:electron`        | Build de Vite para Electron.                                                                           |
 | `npm run electron:build`        | Build + `electron-builder`; Windows, AppImage y `.deb` en `release/`.                                  |
+| `npm run build:android`         | Compila el APK de depuración de la app Android en `android/app/build/outputs/apk/debug/`.              |
 | `npm test`                      | Suite unitaria (Vitest).                                                                               |
 | `npm run test:e2e`              | Playwright; arranca `dev` y `server` en puertos que pide al sistema, y los para al acabar.             |
 | `npm run test:counts`           | Reescribe el recuento de la suite y el commit medido en la nota (`--doc`, `--write`).                  |

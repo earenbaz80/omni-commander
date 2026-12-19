@@ -362,7 +362,7 @@ function ModalShell({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center p-[var(--space-4)]"
+      className="nc-modal-overlay fixed inset-0 z-[60] flex items-center justify-center p-[var(--space-4)]"
       style={{
         backgroundColor: overlay ? theme.overlay : 'transparent',
       }}
@@ -372,7 +372,7 @@ function ModalShell({
         // A cap and a scroll area, not just `overflow-hidden`: a dialog taller
         // than the window used to be clipped at both ends with no way to reach
         // its footer (the folder-sync table grew past the screen edges).
-        className={`relative flex flex-col overflow-hidden rounded border bg-app shadow-lg ${panelSizeClass}`}
+        className={`nc-modal-panel relative flex flex-col overflow-hidden rounded border bg-app shadow-lg ${panelSizeClass}`}
         style={{
           borderColor: theme.modalBorder,
           backgroundColor: theme.modalBg,

@@ -72,8 +72,172 @@ if (process.env.SERVER_COVERAGE_SHUTDOWN === '1') {
 // port this listener bound, where the dashboard is served.
 const DEV_UI_PORT = 3000;
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
+// Opt-in bridge for the Android app (and any browser on the same Wi-Fi). The
+// API can read and change the files this machine exposes, so the listener stays
+// on loopback unless the user starts the server with OMNI_LAN=1. Even then the
+// origin gate only accepts the exact host:port the page was served from, which
+// keeps a different web page on the LAN from driving the API cross-origin.
+const LAN_ENABLED = /^(1|true|yes)$/i.test(String(process.env.OMNI_LAN || '').trim());
 
-function isAllowedOrigin(origin, tokenValid, ownPort) {
+// LAN mode is reached from other devices on the network, so opening the origin
+// gate is not enough: any device on the same Wi-Fi could read and change the
+// disk through a non-browser client, and a page served by this listener would
+// be handed the API without asking. Every request that does not come from
+// loopback therefore proves it knows the pairing code: a code generated per
+// launch (printed in the console) or the one the user fixes with
+// OMNI_LAN_TOKEN. Loopback callers keep the old flow: the desktop shell, the
+// Vite dev proxy and the local tests never need to pair.
+const LAN_TOKEN_FROM_ENV = normalizeLanCode(process.env.OMNI_LAN_TOKEN);
+const LAN_TOKEN = LAN_TOKEN_FROM_ENV || (LAN_ENABLED ? crypto.randomBytes(5).toString('hex') : '');
+const LAN_TOKEN_GENERATED = LAN_ENABLED && !LAN_TOKEN_FROM_ENV;
+const LAN_COOKIE = 'omni-lan';
+const LAN_COOKIE_MAX_AGE = 30 * 24 * 60 * 60;
+const LAN_PAIR_MAX_FAILURES = 5;
+const LAN_PAIR_WINDOW_MS = 60 * 1000;
+
+/** Letters and digits only, lowercased: "ABCDE-FGHIJ" and "abcde fghij" match. */
+function normalizeLanCode(value) {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
+/** The code as the console shows it: grouped in fives, easy to read aloud. */
+function formatLanCode(code) {
+  const upper = String(code || '').toUpperCase();
+  if (upper.length === 10) return `${upper.slice(0, 5)}-${upper.slice(5)}`;
+  return upper;
+}
+
+/** Compares two codes without leaking their length or matching prefix. */
+function lanTokenMatches(candidate) {
+  const normalized = normalizeLanCode(candidate);
+  if (!LAN_TOKEN || !normalized) return false;
+  const left = crypto.createHash('sha256').update(normalized).digest();
+  const right = crypto.createHash('sha256').update(LAN_TOKEN).digest();
+  return crypto.timingSafeEqual(left, right);
+}
+
+function readCookie(req, name) {
+  const match = new RegExp(`(?:^|;\\s*)${name}=([^;]+)`).exec(req.headers.cookie || '');
+  if (!match) return '';
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return '';
+  }
+}
+
+function isLoopbackAddress(address) {
+  const value = String(address || '')
+    .trim()
+    .toLowerCase();
+  return value === '127.0.0.1' || value === '::1' || value === '::ffff:127.0.0.1';
+}
+
+/** A Host header that names this machine: localhost, 127.0.0.1 or [::1]. */
+function hostHeaderIsLoopback(req) {
+  const raw = String(req.headers.host || '')
+    .trim()
+    .toLowerCase();
+  if (!raw) return false;
+  let hostname = raw;
+  if (raw.startsWith('[')) {
+    const end = raw.indexOf(']');
+    if (end < 0) return false;
+    hostname = raw.slice(1, end);
+  } else {
+    hostname = raw.split(':')[0];
+  }
+  return LOOPBACK_HOSTS.has(hostname);
+}
+
+// The client proves pairing with the header, a query token (media tags) or the
+// cookie the pair route sets, so the browser/PWA only types the code once.
+function lanRequestHasToken(req) {
+  const header = typeof req.headers[SESSION_TOKEN_HEADER] === 'string' ? req.headers[SESSION_TOKEN_HEADER] : '';
+  if (header && lanTokenMatches(header)) return true;
+  if (lanTokenMatches(readCookie(req, LAN_COOKIE))) return true;
+  if (req.query && typeof req.query.t === 'string' && lanTokenMatches(req.query.t)) return true;
+  return false;
+}
+
+function isLanPairRoute(req) {
+  return req.path === '/api/lan/pair';
+}
+
+function isLanRequestAllowed(req) {
+  if (!LAN_ENABLED) return true;
+  // Loopback in both the socket and the Host header. A LAN client can forge
+  // `Host: localhost`, but not its source address.
+  if (hostHeaderIsLoopback(req) && isLoopbackAddress(req.socket && req.socket.remoteAddress)) return true;
+  if (isLanPairRoute(req)) return true;
+  return lanRequestHasToken(req);
+}
+
+/** A browser navigation that should get the pairing form instead of a JSON error. */
+function wantsLanPairingPage(req) {
+  if (req.method !== 'GET') return false;
+  if (req.path !== '/' && req.path !== '/index.html') return false;
+  return String(req.headers.accept || '')
+    .toLowerCase()
+    .includes('text/html');
+}
+
+function lanPairingPage() {
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Emparejar OmniCommander</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:#0c101c;color:#e2e8f0;font-family:system-ui,Segoe UI,Roboto,sans-serif}
+body{display:flex;align-items:center;justify-content:center;padding:24px}
+.card{width:100%;max-width:400px;border:1px solid #334155;border-radius:12px;padding:24px;background:#111827}
+h1{font-size:20px;color:#fbbf24;margin:0 0 10px;font-family:monospace}
+p{font-size:14px;line-height:1.5;color:#cbd5e1;margin:0 0 14px}
+label{display:block;font-size:13px;color:#94a3b8;margin:0 0 6px}
+input{width:100%;padding:12px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#fff;font-size:18px;letter-spacing:1px;font-family:monospace}
+button{width:100%;margin-top:14px;padding:12px;border:0;border-radius:8px;background:#fbbf24;color:#000;font-weight:700;font-size:16px;cursor:pointer}
+button:disabled{opacity:.6}
+.err{color:#f87171;font-size:13px;min-height:18px;margin-top:10px}
+.hint{font-size:12px;color:#94a3b8;margin-top:14px;line-height:1.5}
+</style></head><body><div class="card">
+<h1>OmniCommander</h1>
+<p>Este PC pide un código de emparejamiento para dejar entrar a dispositivos de la red.</p>
+<form id="f"><label for="code">Código de emparejamiento</label>
+<input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE-12345" autofocus>
+<button id="b" type="submit">Emparejar</button><p class="err" id="err" role="alert"></p></form>
+<p class="hint">Mira la consola del servidor en el PC: muestra el código al iniciar con OMNI_LAN=1. Si definiste OMNI_LAN_TOKEN, usa ese valor. El código queda guardado en este dispositivo durante 30 días.</p>
+</div><script>
+var f=document.getElementById('f'),i=document.getElementById('code'),b=document.getElementById('b'),e=document.getElementById('err');
+f.addEventListener('submit',function(ev){ev.preventDefault();e.textContent='';b.disabled=true;
+fetch('/api/lan/pair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:i.value})})
+.then(function(r){return r.json().catch(function(){return{};}).then(function(d){return{ok:r.ok,status:r.status,d:d};});})
+.then(function(res){if(res.ok){location.reload();return;}b.disabled=false;
+e.textContent=res.status===429?'Demasiados intentos. Espera un minuto.':(res.d.status===401?'Código incorrecto. Revísalo en la consola del PC.':'No se pudo emparejar. Prueba otra vez.');})
+.catch(function(){b.disabled=false;e.textContent='No se pudo conectar con el servidor.';});});
+</script></body></html>`;
+}
+
+const lanPairFailures = new Map();
+
+function pairFailuresFor(remote) {
+  const entry = lanPairFailures.get(remote);
+  if (!entry || entry.resetAt <= Date.now()) return null;
+  return entry;
+}
+
+function noteLanPairFailure(remote) {
+  const current = pairFailuresFor(remote);
+  if (current) {
+    current.count += 1;
+    return;
+  }
+  lanPairFailures.set(remote, { count: 1, resetAt: Date.now() + LAN_PAIR_WINDOW_MS });
+}
+
+function isAllowedOrigin(origin, tokenValid, ownPort, requestHost) {
   if (!origin) return true; // same-origin or non-browser client
   if (origin === 'null') return tokenValid; // packaged file:// renderer only
   try {
@@ -86,10 +250,17 @@ function isAllowedOrigin(origin, tokenValid, ownPort) {
     const url = new URL(origin);
     const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
     const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
-    if (url.protocol !== 'http:' || !LOOPBACK_HOSTS.has(host)) return false;
-    // Its own port is the dashboard talking to itself; before listening it is
-    // null, which allows nothing extra.
-    return port === DEV_UI_PORT || (ownPort != null && port === ownPort);
+    if (url.protocol !== 'http:') return false;
+    if (LOOPBACK_HOSTS.has(host)) {
+      // Its own port is the dashboard talking to itself; before listening it is
+      // null, which allows nothing extra.
+      return port === DEV_UI_PORT || (ownPort != null && port === ownPort);
+    }
+    if (!LAN_ENABLED || ownPort == null || port !== ownPort || !requestHost) return false;
+    // The Host header is what the phone used to reach this listener; requiring
+    // the Origin to name that same host:port means only the app page served here
+    // passes, never another page hosted on the same network.
+    return url.host.toLowerCase() === String(requestHost).trim().toLowerCase();
   } catch {
     return false;
   }
@@ -224,14 +395,27 @@ app.use((req, res, next) => {
   // Refusing here (rather than leaving it to the browser) matters: a
   // cross-origin "simple" request would otherwise still reach the handler and
   // mutate the disk, even though the browser hides the response.
-  if (!isAllowedOrigin(origin, tokenValid, activePort)) {
+  if (!isAllowedOrigin(origin, tokenValid, activePort, req.headers.host)) {
     res.status(403).json({ error: 'Origin not allowed' });
+    return;
+  }
+  // LAN clients on another device must present the pairing code before any API
+  // call or dashboard request is answered. A browser navigation to the page
+  // gets the pairing form instead, which sets the cookie and reloads.
+  if (!isLanRequestAllowed(req)) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Omni-LAN-Auth', 'required');
+    if (wantsLanPairingPage(req)) {
+      res.status(401).type('html').send(lanPairingPage());
+      return;
+    }
+    res.status(401).json({ error: 'LAN pairing required', code: 'LAN_AUTH_REQUIRED' });
     return;
   }
   // A write, and any read of the disk, still has to prove itself with the header:
   // the query token is only good enough to load a picture, or the dashboard page.
   const pageTokenValid = QUERY_TOKEN_ROUTES.has(req.path) && (hasQueryToken(req) || hasPageCookie(req));
-  if (requiresSessionToken(req) && !headerTokenValid && !pageTokenValid) {
+  if (requiresSessionToken(req) && !headerTokenValid && !pageTokenValid && !isLanPairRoute(req)) {
     res.status(403).json({ error: 'Missing or invalid session token' });
     return;
   }
@@ -247,6 +431,36 @@ app.use((req, res, next) => {
 });
 
 app.use(express.json({ limit: '2mb' }));
+
+// Exchanges the pairing code for an HttpOnly cookie. The code never travels back
+// to the client, and repeated wrong guesses from one address are throttled so a
+// short code cannot be walked through by a device on the same network.
+app.post('/api/lan/pair', (req, res) => {
+  if (!LAN_ENABLED) {
+    res.status(404).json({ error: 'LAN mode is off' });
+    return;
+  }
+  const remote = String((req.socket && req.socket.remoteAddress) || 'unknown');
+  const failures = pairFailuresFor(remote);
+  if (failures && failures.count >= LAN_PAIR_MAX_FAILURES) {
+    res.setHeader('Retry-After', String(Math.ceil((failures.resetAt - Date.now()) / 1000)));
+    res.status(429).json({ error: 'Too many pairing attempts. Wait a minute.' });
+    return;
+  }
+  const provided = String((req.body && (req.body.code || req.body.token)) || '');
+  if (!lanTokenMatches(provided)) {
+    noteLanPairFailure(remote);
+    res.setHeader('X-Omni-LAN-Auth', 'required');
+    res.status(401).json({ error: 'Invalid pairing code', code: 'LAN_AUTH_REQUIRED' });
+    return;
+  }
+  lanPairFailures.delete(remote);
+  res.setHeader(
+    'Set-Cookie',
+    `${LAN_COOKIE}=${encodeURIComponent(LAN_TOKEN)}; Path=/; Max-Age=${LAN_COOKIE_MAX_AGE}; HttpOnly; SameSite=Strict`,
+  );
+  res.json({ ok: true });
+});
 
 // Probe and WMI failures are expected on locked or unmounted volumes, so they
 // never change control flow. They do leave a trail at debug level, because a
@@ -646,7 +860,7 @@ async function listenOn(port, attempt) {
     return listenOn(port + 1, attempt + 1);
   }
 
-  const server = app.listen(port, '127.0.0.1');
+  const server = app.listen(port, LAN_ENABLED ? '0.0.0.0' : '127.0.0.1');
   server.on('error', (error) => {
     if (error && error.code === 'EADDRINUSE') {
       console.warn(`Port ${port} is in use, trying ${port + 1}...`);
@@ -668,6 +882,22 @@ async function listenOn(port, attempt) {
     }
     announcePort(bound);
     console.log(`REA/local drive server listening on http://localhost:${bound}`);
+    if (LAN_ENABLED) {
+      console.warn('LAN mode is on: phones on this network can reach the app. Use it only on a trusted network.');
+      if (LAN_TOKEN_GENERATED) {
+        console.log(`Pairing code: ${formatLanCode(LAN_TOKEN)}`);
+        console.log('  Enter this code once in the Android app or in the browser/PWA on the phone.');
+      } else {
+        console.log('Pairing code: taken from OMNI_LAN_TOKEN.');
+      }
+      for (const addresses of Object.values(os.networkInterfaces())) {
+        for (const address of addresses || []) {
+          if (address.family === 'IPv4' && !address.internal) {
+            console.log(`  Android app / phone: http://${address.address}:${bound}`);
+          }
+        }
+      }
+    }
   });
 }
 

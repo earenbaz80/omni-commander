@@ -64,7 +64,7 @@ export const DriveBar: React.FC<DriveBarProps> = ({
 
   return (
     <div
-      className="flex items-center justify-between px-[var(--space-2)] py-[var(--space-1)] text-xs border-b shrink-0 font-mono select-none"
+      className="nc-drive-bar flex items-center justify-between px-[var(--space-2)] py-[var(--space-1)] text-xs border-b shrink-0 font-mono select-none"
       style={{
         backgroundColor: isActive ? theme.bgPanel : theme.bgPanelInactive,
         borderColor: theme.borderPanel,

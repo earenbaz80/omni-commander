@@ -113,13 +113,17 @@ export default defineConfig(({ command, mode }) => {
               includeAssets: ['icon.svg', 'icon-512.png', 'icon-192.png'],
               manifest: {
                 id: '/',
-                name: 'OmniCommander Pro for Windows',
+                name: 'OmniCommander Pro',
                 short_name: 'OmniCmd',
-                description:
-                  'Potente administrador de archivos de doble panel con pestañas, multi-nube y herramientas DOS.',
+                description: 'Administrador de archivos de doble panel adaptable a teléfonos, tabletas y plegables.',
                 theme_color: '#000080',
                 background_color: '#0c101c',
                 display: 'standalone',
+                display_override: ['standalone'],
+                // Any orientation keeps the layout live when a foldable opens,
+                // closes, or turns from book mode to tabletop mode.
+                orientation: 'any',
+                categories: ['productivity', 'utilities'],
                 start_url: '/',
                 scope: '/',
                 icons: [
@@ -130,10 +134,22 @@ export default defineConfig(({ command, mode }) => {
                     purpose: 'any',
                   },
                   {
+                    src: '/icon-192.png',
+                    sizes: '192x192',
+                    type: 'image/png',
+                    purpose: 'any',
+                  },
+                  {
                     src: '/icon-512.png',
                     sizes: '512x512',
                     type: 'image/png',
                     purpose: 'any',
+                  },
+                  {
+                    src: '/icon-512.png',
+                    sizes: '512x512',
+                    type: 'image/png',
+                    purpose: 'maskable',
                   },
                 ],
               },
