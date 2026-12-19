@@ -33,9 +33,10 @@ interface Reply {
 const request = (
   path: string,
   { method = 'GET', headers = {}, body }: { method?: string; headers?: Record<string, string>; body?: string } = {},
+  target: TestServer = server,
 ): Promise<Reply> =>
   new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port: server.port, method, path, headers }, (res) => {
+    const req = http.request({ host: '127.0.0.1', port: target.port, method, path, headers }, (res) => {
       let data = '';
       res.on('data', (chunk) => (data += chunk));
       res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: data }));
@@ -45,11 +46,11 @@ const request = (
     req.end();
   });
 
-const lanHost = () => `192.168.1.50:${server.port}`;
-const lanOrigin = () => `http://192.168.1.50:${server.port}`;
-const pairHeaders = () => ({
-  host: lanHost(),
-  origin: lanOrigin(),
+const lanHost = (target: TestServer = server) => `192.168.1.50:${target.port}`;
+const lanOrigin = (target: TestServer = server) => `http://192.168.1.50:${target.port}`;
+const pairHeaders = (target: TestServer = server) => ({
+  host: lanHost(target),
+  origin: lanOrigin(target),
   'content-type': 'application/json',
 });
 
@@ -67,6 +68,16 @@ describe('LAN origin gate and pairing', () => {
     });
     expect(response.status).toBe(401);
     expect(response.headers['x-omni-lan-auth']).toBe('required');
+    expect(JSON.parse(response.body).code).toBe('LAN_AUTH_REQUIRED');
+  });
+
+  it('refuses a LAN write without pairing before it reaches the handler', async () => {
+    const response = await request('/api/fs/mkdir', {
+      method: 'POST',
+      headers: pairHeaders(),
+      body: JSON.stringify({ path: 'C:\\__lan_auth_must_not_create__' }),
+    });
+    expect(response.status).toBe(401);
     expect(JSON.parse(response.body).code).toBe('LAN_AUTH_REQUIRED');
   });
 
@@ -116,7 +127,10 @@ describe('LAN origin gate and pairing', () => {
     expect(pair.status).toBe(200);
     const setCookie = String(pair.headers['set-cookie'] || '');
     expect(setCookie).toContain(`omni-lan=${TOKEN.replace(/[^a-z0-9]/gi, '').toLowerCase()}`);
+    expect(setCookie).toContain('Path=/');
+    expect(setCookie).toContain('Max-Age=2592000');
     expect(setCookie).toContain('HttpOnly');
+    expect(setCookie).toContain('SameSite=Strict');
     const cookie = setCookie.split(';')[0];
 
     const drives = await request('/api/drives', {
@@ -154,5 +168,52 @@ describe('LAN origin gate and pairing', () => {
       headers: { host: `127.0.0.1:${server.port}` },
     });
     expect(response.status).toBe(200);
+  });
+
+  it('keeps the local Vite dev origin working without pairing', async () => {
+    const response = await request('/api/drives', {
+      headers: {
+        host: `127.0.0.1:${server.port}`,
+        origin: 'http://localhost:3000',
+      },
+    });
+    expect(response.status).toBe(200);
+  });
+});
+
+describe('LAN pairing rate limit', () => {
+  let throttled: TestServer;
+
+  beforeAll(async () => {
+    throttled = await startServer({
+      env: { OMNI_LAN: '1', OMNI_LAN_TOKEN: TOKEN, OMNI_SESSION_TOKEN: '' },
+    });
+  }, 40000);
+
+  afterAll(async () => {
+    await throttled.stop();
+  });
+
+  const pairWith = (code: string) =>
+    request(
+      '/api/lan/pair',
+      { method: 'POST', headers: pairHeaders(throttled), body: JSON.stringify({ code }) },
+      throttled,
+    );
+
+  it('throttles after five wrong codes and blocks even the right one for a minute', async () => {
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      const wrong = await pairWith(`WRONG-${attempt}`);
+      expect(wrong.status).toBe(401);
+      expect(wrong.headers['set-cookie']).toBeUndefined();
+    }
+
+    const blocked = await pairWith(TOKEN);
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
+    expect(blocked.headers['set-cookie']).toBeUndefined();
+
+    const stillBlocked = await pairWith(`WRONG-6`);
+    expect(stillBlocked.status).toBe(429);
   });
 });

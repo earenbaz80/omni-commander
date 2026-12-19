@@ -1,6 +1,7 @@
 package com.omnicmd.mobile;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -69,8 +70,24 @@ public class MainActivity extends Activity {
         // Lets an automated test (or a saved shortcut) hand over the server and
         // code in one launch:
         // adb shell am start ... --es omni_server http://host:3001 --es omni_code ABCDE-12345
-        String extraUrl = getIntent() != null ? getIntent().getStringExtra("omni_server") : null;
-        String extraCode = getIntent() != null ? getIntent().getStringExtra("omni_code") : null;
+        applyIntentExtras(getIntent(), prefs);
+
+        String saved = prefs.getString(KEY_SERVER, "");
+        String code = prefs.getString(KEY_CODE, "");
+        if (saved.isEmpty()) {
+            showSetup("", "", "");
+        } else if (code.isEmpty()) {
+            showSetup(saved, "", "");
+        } else {
+            attemptConnect(saved, code);
+        }
+    }
+
+    /** Stores the server and pairing code carried by an intent, when present. */
+    private void applyIntentExtras(Intent intent, SharedPreferences prefs) {
+        if (intent == null) return;
+        String extraUrl = intent.getStringExtra("omni_server");
+        String extraCode = intent.getStringExtra("omni_code");
         if (extraUrl != null && !extraUrl.trim().isEmpty()) {
             String normalized = normalizeUrl(extraUrl);
             if (!normalized.isEmpty()) prefs.edit().putString(KEY_SERVER, normalized).apply();
@@ -78,7 +95,21 @@ public class MainActivity extends Activity {
         if (extraCode != null && !extraCode.trim().isEmpty()) {
             prefs.edit().putString(KEY_CODE, normalizeCode(extraCode)).apply();
         }
+    }
 
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent == null) return;
+        String extraUrl = intent.getStringExtra("omni_server");
+        String extraCode = intent.getStringExtra("omni_code");
+        boolean hasUrl = extraUrl != null && !extraUrl.trim().isEmpty();
+        boolean hasCode = extraCode != null && !extraCode.trim().isEmpty();
+        // A plain launcher tap sends no extras: keep the open page as it is.
+        if (!hasUrl && !hasCode) return;
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        applyIntentExtras(intent, prefs);
         String saved = prefs.getString(KEY_SERVER, "");
         String code = prefs.getString(KEY_CODE, "");
         if (saved.isEmpty()) {
@@ -324,9 +355,13 @@ public class MainActivity extends Activity {
                                     jar.setAcceptCookie(true);
                                     if (cookies != null) {
                                         for (String cookie : cookies) {
-                                            String pair = cookie.split(";", 2)[0];
-                                            if (pair.startsWith(LAN_COOKIE + "=")) {
-                                                jar.setCookie(url, pair + "; Path=/");
+                                            // Keep the whole Set-Cookie header: trimming it
+                                            // at the first ';' used to drop Path, Max-Age
+                                            // and HttpOnly, and the WebView kept a session
+                                            // cookie that died with the process.
+                                            String value = cookie == null ? "" : cookie.trim();
+                                            if (value.startsWith(LAN_COOKIE + "=")) {
+                                                jar.setCookie(url, value);
                                             }
                                         }
                                     }
