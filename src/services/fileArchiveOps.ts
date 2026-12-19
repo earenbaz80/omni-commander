@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import { isPathAtOrInside, samePath } from './platform';
+import { currentPlatformInfo, isPathAtOrInside, samePath } from './platform';
 import { archiveLevels, joinArchivePath, parentArchivePath } from './archivePath';
 import { archiveEntryPath, bytesToBase64 } from './zipArchive';
 import { buildTar, gzip } from './tarArchive';
@@ -19,6 +19,7 @@ import type { ConflictResolution, FileItem } from '../types';
 import { tGlobal } from '../i18n/translations';
 import { fetchWithRetry } from '../utils/fetchWithRetry';
 import { ArchiveDestinationExistsError, extractServerEntry, loadServerArchiveBackend } from './serverArchive';
+import { formatBytesInMegabytes } from '../utils/formatBytes';
 import { log } from '../utils/logger';
 
 /**
@@ -28,6 +29,89 @@ import { log } from '../utils/logger';
  * it the renderer keeps the job, and with it the per-entry CRC check.
  */
 const RENDERER_ARCHIVE_MAX_BYTES = 64 * 1024 * 1024;
+
+/** Progress of one native Android ZIP job, as the bridge reports it. */
+interface AndroidZipJobStatus {
+  status?: string;
+  bytesDone?: number;
+  bytesTotal?: number;
+  currentEntry?: string;
+  error?: string;
+  code?: string;
+}
+
+/** Records one archive entry after checking its name and that it does not repeat. */
+function addUniqueZipEntry(seen: Set<string>, entryPath: string): string {
+  const safe = archiveEntryPath(entryPath);
+  const key = safe.toLowerCase();
+  if (seen.has(key)) throw new Error(tGlobal('zipErrPath').replace('{name}', entryPath));
+  seen.add(key);
+  return safe;
+}
+
+/** Fresh id for one native ZIP job: `zc` create, `zx` extract entry, `x` server run. */
+function nextZipJobId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+async function callZipRoute<T>(route: string, body?: unknown): Promise<T> {
+  const hasBody = body !== undefined;
+  const response = await fetchWithRetry(`${API_BASE}/api/archives/zip/${route}`, {
+    method: hasBody ? 'POST' : 'GET',
+    ...(hasBody ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
+    retries: 0,
+    timeoutMs: 30000,
+  });
+  if (!response.ok) {
+    const detail = (await response.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(detail?.error || `ZIP request failed (HTTP ${response.status})`);
+  }
+  return (await response.json()) as T;
+}
+
+/**
+ * Follows one native ZIP job until it finishes, feeding its byte count to the
+ * caller and cancelling the worker if the task is aborted.
+ */
+async function waitForZipJob(
+  jobId: string,
+  options: {
+    signal?: AbortSignal;
+    onTick?: (status: AndroidZipJobStatus) => void;
+    archiveName?: string;
+  },
+): Promise<AndroidZipJobStatus> {
+  const cancel = () => callZipRoute('cancel', { jobId }).catch(() => {});
+  for (;;) {
+    if (options.signal?.aborted) {
+      await cancel();
+      options.signal.throwIfAborted();
+    }
+    let status: AndroidZipJobStatus;
+    try {
+      status = await callZipRoute<AndroidZipJobStatus>(`job?id=${encodeURIComponent(jobId)}`);
+    } catch (error) {
+      if (options.signal?.aborted) {
+        await cancel();
+        options.signal.throwIfAborted();
+      }
+      throw error;
+    }
+    options.onTick?.(status);
+    if (status.status === 'done') return status;
+    if (status.status === 'error') {
+      if (status.code === 'corrupt' && options.archiveName) {
+        throw new Error(tGlobal('zipErrCorrupt').replace('{name}', options.archiveName));
+      }
+      throw new Error(status.error || 'ZIP job failed');
+    }
+    if (status.status === 'cancelled') {
+      if (options.signal?.aborted) options.signal.throwIfAborted();
+      throw new Error('ZIP job cancelled');
+    }
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  }
+}
 
 /**
  * The archive subsystem: mounting one into the catalogue, writing one and
@@ -115,6 +199,9 @@ export interface ExtractHooks {
   signal?: AbortSignal;
 }
 
+/** The progress and cancellation hooks a compression can report. */
+export type ArchiveCreateHooks = Pick<ExtractHooks, 'onProgress' | 'onEntry' | 'onJob' | 'signal'>;
+
 export interface ArchiveOps {
   findArchive(driveId: string, path: string): ArchiveMount | undefined;
   getArchiveSource(driveId: string, path: string): FileItem | undefined;
@@ -134,6 +221,7 @@ export interface ArchiveOps {
     targetDriveId: string,
     targetPath: string,
     format?: OpenableArchiveFormat,
+    hooks?: ArchiveCreateHooks,
   ): Promise<FileItem>;
   extractArchive(
     archiveFile: FileItem,
@@ -362,8 +450,15 @@ export function createArchiveOps(deps: ArchiveOpsDeps): ArchiveOps {
    * reported as a corrupt file.
    */
   async function openArchive(source: FileItem, password?: string): Promise<string> {
-    const backend = await openArchiveBackend(source, password);
     const root = deps.realAbsolutePath(source);
+    // A phone ZIP is listed by the native bridge, whatever its size: the
+    // renderer would otherwise have to hold the whole file in memory (or hand
+    // it to the desktop server, which does not exist on Android). Encrypted
+    // ZIPs keep the renderer path so the password prompt still works.
+    const nativeZip = password ? null : await listAndroidZip(source);
+    const backend = nativeZip
+      ? nativeZipBackend(source, nativeZip.entries)
+      : await openArchiveBackend(source, password);
     const items: FileItem[] = [];
     for (const entry of backend.entries) {
       const relative = archiveEntryPath(entry.name);
@@ -414,6 +509,107 @@ export function createArchiveOps(deps: ArchiveOpsDeps): ArchiveOps {
     return format === 'TAR.GZ' ? gzip(tar) : tar;
   }
 
+  /** Lists a phone ZIP through the native bridge, or null for other hosts/formats. */
+  async function listAndroidZip(
+    archiveFile: FileItem,
+  ): Promise<{ archivePath: string; entries: ArchiveEntry[] } | null> {
+    if (currentPlatformInfo().platform !== 'android') return null;
+    if (archiveFile.archiveRoot || !deps.isSystemDrive(archiveFile.driveId)) return null;
+    const fileName = deps.realEntryName(archiveFile);
+    if (formatFromExtension(fileName) !== 'ZIP') return null;
+    const archivePath = deps.realAbsolutePath(archiveFile);
+    let listing: { entries?: Array<{ name?: unknown; dir?: unknown; size?: unknown; modified?: unknown }> };
+    try {
+      listing = await callZipRoute('list', { path: archivePath });
+    } catch (error) {
+      log.warn('Native ZIP listing failed; falling back to the buffered reader', error);
+      return null;
+    }
+    const rawEntries = Array.isArray(listing.entries) ? listing.entries : [];
+    const seen = new Set<string>();
+    const entries: ArchiveEntry[] = [];
+    for (const raw of rawEntries) {
+      const rawName = String(raw.name ?? '');
+      const dir = raw.dir === true || rawName.endsWith('/');
+      const name = dir ? rawName.replace(/\/+$/, '') : rawName;
+      addUniqueZipEntry(seen, name);
+      const modified = Number(raw.modified);
+      entries.push({
+        name,
+        dir,
+        size: dir ? 0 : Math.max(0, Number(raw.size) || 0),
+        date: new Date(Number.isFinite(modified) && modified > 0 ? modified : Date.now()),
+        read: async () => new Uint8Array(0),
+      });
+    }
+    return { archivePath, entries };
+  }
+
+  /** Mount backend over a native Android listing; small members stay readable. */
+  function nativeZipBackend(source: FileItem, entries: ArchiveEntry[]): ArchiveBackend {
+    const byName = new Map(entries.map((entry) => [entry.name, entry]));
+    const fileName = deps.realEntryName(source);
+    return {
+      format: 'ZIP',
+      entries,
+      readEntry: async (entryName) => {
+        const entry = byName.get(entryName);
+        if (!entry) throw new Error(tGlobal('zipErrEmpty'));
+        if (entry.dir) return new Uint8Array(0);
+        if (source.size > RENDERER_ARCHIVE_MAX_BYTES) {
+          throw new Error(
+            tGlobal('zipErrTooLarge')
+              .replace('{name}', fileName)
+              .replace('{size}', formatBytesInMegabytes(RENDERER_ARCHIVE_MAX_BYTES)),
+          );
+        }
+        const backend = await loadArchiveBackend(await deps.readFileBytes(source, { unlimited: true }), fileName);
+        return backend.readEntry(entryName);
+      },
+    };
+  }
+
+  /** Absolute on-disk destination of one member under the target folder. */
+  function absoluteEntryDestination(targetDriveId: string, targetPath: string, relative: string): string {
+    const levels = archiveLevels(archiveEntryPath(relative));
+    const fullName = levels.pop()!;
+    const parent = levels.reduce((acc, level) => deps.childAbsolutePath(acc, level), deps.normalizePath(targetPath));
+    return deps.absoluteForDrive(targetDriveId, deps.childAbsolutePath(parent, fullName));
+  }
+
+  /** Lists one folder of a real drive through the local server/bridge. */
+  async function listRealChildren(item: FileItem, signal?: AbortSignal): Promise<FileItem[]> {
+    const path = deps.realAbsolutePath(item);
+    const response = await fetchWithRetry(
+      `${API_BASE}/api/list?driveId=${encodeURIComponent(item.driveId)}&path=${encodeURIComponent(path)}`,
+      { retries: 0, timeoutMs: 20000, signal },
+    );
+    if (!response.ok) throw new Error((await response.json()).error);
+    const children = (await response.json()) as FileItem[];
+    return children.map((child) => ({ ...child, driveId: item.driveId, path }));
+  }
+
+  /**
+   * Vets every name a native Android ZIP will hold with the same rules the
+   * archive reader applies, before the bridge starts writing it.
+   *
+   * The bridge names entries after the files on disk, so a name the reader
+   * refuses would otherwise be packed and make the archive unreadable to this
+   * app. Names are compared without case, as the extractor does.
+   */
+  async function validateNativeZipEntries(items: FileItem[], signal?: AbortSignal): Promise<void> {
+    const seen = new Set<string>();
+    const add = async (item: FileItem, prefix = '', depth = 0): Promise<void> => {
+      signal?.throwIfAborted();
+      if (depth > 128) throw new Error('Folder tree is too deep');
+      const relative = `${prefix}${deps.realEntryName(item)}`;
+      addUniqueZipEntry(seen, relative);
+      if (!item.isDirectory) return;
+      for (const child of await listRealChildren(item, signal)) await add(child, `${relative}/`, depth + 1);
+    };
+    for (const item of items) await add(item);
+  }
+
   /**
    * Creates an archive of the requested format from real bytes, including
    * recursively listed disk folders.
@@ -428,7 +624,72 @@ export function createArchiveOps(deps: ArchiveOpsDeps): ArchiveOps {
     targetDriveId: string,
     targetPath: string,
     format: OpenableArchiveFormat = 'ZIP',
+    hooks?: ArchiveCreateHooks,
   ): Promise<FileItem> {
+    const targetName = withFormatExtension(archiveName, format);
+    if (
+      format === 'ZIP' &&
+      currentPlatformInfo().platform === 'android' &&
+      deps.isSystemDrive(targetDriveId) &&
+      items.length > 0 &&
+      items.every((item) => !item.archiveRoot && deps.isSystemDrive(item.driveId))
+    ) {
+      const folder = deps.normalizePath(targetPath);
+      if (await existingFileAt(targetDriveId, folder, targetName)) {
+        throw new Error(tGlobal('zipErrExists').replace('{name}', targetName));
+      }
+      const archiveAbs = deps.absoluteForDrive(targetDriveId, deps.childAbsolutePath(folder, targetName));
+      await validateNativeZipEntries(items, hooks?.signal);
+      hooks?.signal?.throwIfAborted();
+      const sources = items.map((item) => deps.realAbsolutePath(item));
+      const jobId = nextZipJobId('zc');
+      await callZipRoute('create', { jobId, path: archiveAbs, sources, overwrite: false });
+      hooks?.onJob?.(jobId);
+      let totalBytes = 0;
+      const status = await waitForZipJob(jobId, {
+        signal: hooks?.signal,
+        onTick: (tick) => {
+          if (tick.currentEntry) hooks?.onEntry?.(tick.currentEntry);
+          const total = Math.max(0, Number(tick.bytesTotal) || 0);
+          const done = Math.max(0, Number(tick.bytesDone) || 0);
+          if (total > 0) {
+            totalBytes = total;
+            hooks?.onProgress?.(Math.min(done, total), total);
+          }
+        },
+      });
+      let size = totalBytes;
+      let modified = Date.now();
+      const stat = (await deps.callServerFs('stat', { paths: [archiveAbs] })) as {
+        entries?: { size?: number; modified?: number }[];
+      } | null;
+      const found = stat?.entries?.[0];
+      if (found) {
+        if (typeof found.size === 'number') size = found.size;
+        if (typeof found.modified === 'number') modified = found.modified;
+      }
+      if (size <= 0) size = Math.max(0, Number(status.bytesTotal) || totalBytes);
+      const now = new Date(modified).toISOString();
+      const dot = targetName.lastIndexOf('.');
+      const item: FileItem = {
+        id: `bytes_${Date.now()}_${Math.random()}`,
+        driveId: targetDriveId,
+        path: folder,
+        fullName: targetName,
+        name: dot > 0 ? targetName.slice(0, dot) : targetName,
+        ext: dot > 0 ? targetName.slice(dot + 1) : '',
+        isDirectory: false,
+        size,
+        createdAt: now,
+        modifiedAt: now,
+        attributes: { readOnly: false, hidden: false, system: false, archive: true },
+        content: '',
+      };
+      deps.rememberFile(item);
+      await deps.loadSystemDriveDirectory(targetDriveId, targetPath);
+      return item;
+    }
+
     const collected: { path: string; dir: boolean; bytes?: Uint8Array; mtime?: Date }[] = [];
 
     const add = async (item: FileItem, prefix = ''): Promise<void> => {
@@ -438,13 +699,7 @@ export function createArchiveOps(deps: ArchiveOpsDeps): ArchiveOps {
         collected.push({ path: relative, dir: true });
         const path = deps.realAbsolutePath(item);
         if (deps.isSystemDrive(item.driveId) && !item.archiveRoot) {
-          const response = await fetchWithRetry(
-            `${API_BASE}/api/list?driveId=${encodeURIComponent(item.driveId)}&path=${encodeURIComponent(path)}`,
-            { retries: 0, timeoutMs: 20000 },
-          );
-          if (!response.ok) throw new Error((await response.json()).error);
-          const children = (await response.json()) as FileItem[];
-          for (const child of children) await add({ ...child, driveId: item.driveId, path }, `${relative}/`);
+          for (const child of await listRealChildren(item)) await add(child, `${relative}/`);
         } else {
           for (const child of deps.getFiles(item.driveId, path)) await add(child, `${relative}/`);
         }
@@ -462,7 +717,7 @@ export function createArchiveOps(deps: ArchiveOpsDeps): ArchiveOps {
     for (const item of items) await add(item);
 
     const bytes = await serializeArchive(collected, format);
-    const result = await writeBytes(targetDriveId, targetPath, withFormatExtension(archiveName, format), bytes);
+    const result = await writeBytes(targetDriveId, targetPath, targetName, bytes);
     if (deps.isSystemDrive(targetDriveId)) await deps.loadSystemDriveDirectory(targetDriveId, targetPath);
     return result;
   }
@@ -523,9 +778,10 @@ export function createArchiveOps(deps: ArchiveOpsDeps): ArchiveOps {
     hooks?: ExtractHooks,
   ): Promise<number> {
     if (getArchiveSource(targetDriveId, targetPath)) throw new Error(tGlobal('zipReadOnly'));
-    const backend = mountedArchiveBackend(archiveFile) ?? (await openArchiveBackend(archiveFile));
+    const nativeZip = await listAndroidZip(archiveFile);
+    const backend = nativeZip ? null : (mountedArchiveBackend(archiveFile) ?? (await openArchiveBackend(archiveFile)));
     const wanted = selectedEntry?.replace(/\/+$/, '');
-    const entries = backend.entries.filter(
+    const entries = (nativeZip ? nativeZip.entries : backend!.entries).filter(
       (entry) => !wanted || entry.name === wanted || entry.name.startsWith(`${wanted}/`),
     );
     const stripPrefix = selectedEntry ? selectedEntry.replace(/\/$/, '').split('/').slice(0, -1).join('/') : '';
@@ -540,7 +796,7 @@ export function createArchiveOps(deps: ArchiveOpsDeps): ArchiveOps {
     // Named here so the server can hold and release this very run. The id is
     // what the task sends back to pause and resume, so it has to exist before
     // the first member starts.
-    const job = `x-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    const job = nextZipJobId('x');
     hooks?.onJob?.(job);
     try {
       for (const entry of entries) {
@@ -632,32 +888,55 @@ export function createArchiveOps(deps: ArchiveOpsDeps): ArchiveOps {
             hooks?.onProgress?.(writtenBytes, totalBytes);
             continue;
           }
-          const streamable =
-            deps.isSystemDrive(targetDriveId) &&
-            deps.isSystemDrive(archiveFile.driveId) &&
-            !archiveFile.archiveRoot &&
-            entry.size > RENDERER_ARCHIVE_MAX_BYTES;
-          // A member the server writes reports as it streams, so a single huge
-          // entry moves the bar instead of sitting at zero until it finishes.
-          const streamed = streamable
-            ? await streamEntryToDisk(
-                archiveFile,
-                entry,
-                targetDriveId,
-                targetPath,
-                destinationRelative,
-                (bytesSoFar) => hooks?.onProgress?.(writtenBytes + bytesSoFar, totalBytes),
-                hooks?.signal,
-                job,
-                overwrite,
-              )
-            : null;
-          if (streamed === null) {
-            const bytes = await entry.read();
-            await writeBytes(targetDriveId, targetPath, destinationRelative, bytes, { overwrite });
-            writtenBytes += bytes.length;
+          if (nativeZip) {
+            const entryJob = nextZipJobId('zx');
+            const destinationAbs = absoluteEntryDestination(targetDriveId, targetPath, destinationRelative);
+            await callZipRoute('extract-entry', {
+              jobId: entryJob,
+              path: nativeZip.archivePath,
+              entry: entry.name,
+              destination: destinationAbs,
+              overwrite,
+            });
+            hooks?.onJob?.(entryJob);
+            const status = await waitForZipJob(entryJob, {
+              signal: hooks?.signal,
+              archiveName: deps.realEntryName(archiveFile),
+              onTick: (tick) => {
+                const done = Math.max(0, Number(tick.bytesDone) || 0);
+                const soFar = entry.size > 0 ? Math.min(entry.size, done) : done;
+                hooks?.onProgress?.(Math.min(totalBytes, writtenBytes + soFar), totalBytes);
+              },
+            });
+            writtenBytes += entry.size > 0 ? entry.size : Number(status.bytesDone) || 0;
           } else {
-            writtenBytes += streamed;
+            const streamable =
+              deps.isSystemDrive(targetDriveId) &&
+              deps.isSystemDrive(archiveFile.driveId) &&
+              !archiveFile.archiveRoot &&
+              entry.size > RENDERER_ARCHIVE_MAX_BYTES;
+            // A member the server writes reports as it streams, so a single huge
+            // entry moves the bar instead of sitting at zero until it finishes.
+            const streamed = streamable
+              ? await streamEntryToDisk(
+                  archiveFile,
+                  entry,
+                  targetDriveId,
+                  targetPath,
+                  destinationRelative,
+                  (bytesSoFar) => hooks?.onProgress?.(writtenBytes + bytesSoFar, totalBytes),
+                  hooks?.signal,
+                  job,
+                  overwrite,
+                )
+              : null;
+            if (streamed === null) {
+              const bytes = await entry.read();
+              await writeBytes(targetDriveId, targetPath, destinationRelative, bytes, { overwrite });
+              writtenBytes += bytes.length;
+            } else {
+              writtenBytes += streamed;
+            }
           }
           hooks?.onProgress?.(writtenBytes, totalBytes);
           extractedCount++;

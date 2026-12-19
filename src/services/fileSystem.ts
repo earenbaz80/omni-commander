@@ -1,7 +1,7 @@
 import { base64ToBytes } from './zipArchive';
 import type { OpenableArchiveFormat } from './archiveBackend';
 import { API_BASE } from './apiBase';
-import { createArchiveOps, type ArchiveOps, type ExtractHooks } from './fileArchiveOps';
+import { createArchiveOps, type ArchiveCreateHooks, type ArchiveOps, type ExtractHooks } from './fileArchiveOps';
 import { createCatalogOps } from './fileCatalog';
 import type { EngineState } from './fileEngineState';
 import { createStorageOps } from './fileStorageOps';
@@ -392,16 +392,40 @@ class FileSystemEngine {
    * program that is not the registered default. The dialog belongs to the shell,
    * not to this app: this only asks for it for a path the server validated.
    */
-  public async openWith(file: FileItem): Promise<boolean> {
+  public async openWith(file: FileItem, title = ''): Promise<boolean> {
     const absolute = this.absolutePathFor(file);
     if (!absolute) return false;
+    this.lastCallError = '';
     const response = await fetchWithRetry(`${API_BASE}/api/open-with`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: absolute }),
+      body: JSON.stringify({ path: absolute, title }),
       timeoutMs: 20000,
       retries: 0,
     });
+    if (!response.ok) {
+      const detail = await response.json().catch(() => null);
+      this.lastCallError = detail?.error ? String(detail.error) : '';
+    }
+    return response.ok;
+  }
+
+  /** Hands one or more files to Android's Share sheet. */
+  public async shareFiles(files: FileItem[], title = ''): Promise<boolean> {
+    const paths = files.map((file) => this.absolutePathFor(file)).filter((path): path is string => !!path);
+    if (paths.length === 0) return false;
+    this.lastCallError = '';
+    const response = await fetchWithRetry(`${API_BASE}/api/share-files`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ paths, title }),
+      timeoutMs: 20000,
+      retries: 0,
+    });
+    if (!response.ok) {
+      const detail = await response.json().catch(() => null);
+      this.lastCallError = detail?.error ? String(detail.error) : '';
+    }
     return response.ok;
   }
 
@@ -815,8 +839,9 @@ class FileSystemEngine {
     targetDriveId: string,
     targetPath: string,
     format: OpenableArchiveFormat = 'ZIP',
+    hooks?: ArchiveCreateHooks,
   ): Promise<FileItem> {
-    return this.archiveOps.createArchive(items, archiveName, targetDriveId, targetPath, format);
+    return this.archiveOps.createArchive(items, archiveName, targetDriveId, targetPath, format, hooks);
   }
 
   public async extractArchive(

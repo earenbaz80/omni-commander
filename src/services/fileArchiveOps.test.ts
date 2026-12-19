@@ -2,7 +2,7 @@
 // The module writes bytes and gzips them; neither needs a DOM, and jsdom here
 // has no CompressionStream, so TAR.GZ could not be exercised in it.
 import JSZip from 'jszip';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setPlatformInfo, type PlatformInfo } from './platform';
 import type { FileItem } from '../types';
 import {
@@ -437,5 +437,201 @@ describe('fileArchiveOps extraction conflicts', () => {
     const source = item({ driveId: 'C:', fullName: 'demo.zip', name: 'demo', ext: 'zip' });
 
     await expect(ops.extractArchive(source, 'C:', '\\dest')).rejects.toThrow('nota.txt');
+  });
+});
+
+describe('fileArchiveOps native Android ZIP creation', () => {
+  const androidPlatform: PlatformInfo = {
+    platform: 'android',
+    caseSensitive: true,
+    separator: '/',
+    capabilities: { paths: true, volumes: true, cleanup: false, trash: false, openWith: true },
+  };
+  const windowsPlatform: PlatformInfo = {
+    platform: 'win32',
+    caseSensitive: false,
+    separator: '\\',
+    capabilities: { paths: true, volumes: true, cleanup: true, trash: true, openWith: true },
+  };
+
+  const androidHarness = (overrides: Partial<ArchiveOpsDeps> = {}) =>
+    harness({
+      normalizePath: (path) => path.replace(/\/+$/, '') || '/',
+      getParentPath: (path) => {
+        const trimmed = path.replace(/\/+$/, '');
+        const slash = trimmed.lastIndexOf('/');
+        return slash <= 0 ? '/' : trimmed.slice(0, slash);
+      },
+      childAbsolutePath: (parent, name) => `${parent === '/' ? '' : parent}/${name}`,
+      absoluteForDrive: (_driveId, path) => path,
+      realAbsolutePath: (file) => `${file.path === '/' ? '' : file.path}/${file.fullName}`,
+      realEntryName: (file) => file.fullName ?? '',
+      isSystemDrive: () => true,
+      ...overrides,
+    });
+
+  const androidItem = (overrides: Partial<FileItem> = {}) =>
+    item({ driveId: 'android', path: '/storage/emulated/0/Download', ...overrides });
+
+  afterEach(() => {
+    setPlatformInfo(windowsPlatform);
+    vi.unstubAllGlobals();
+  });
+
+  it('refuses a source name the extractor would reject before starting the job', async () => {
+    setPlatformInfo(androidPlatform);
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const { ops } = androidHarness();
+
+    await expect(
+      ops.createArchive(
+        [androidItem({ fullName: 'malo?.txt', name: 'malo?', ext: 'txt' })],
+        'copia',
+        'android',
+        '/storage/emulated/0/Download',
+        'ZIP',
+      ),
+    ).rejects.toThrow('malo?.txt');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('refuses a forbidden name inside a folder before the native job starts', async () => {
+    setPlatformInfo(androidPlatform);
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calls.push(url);
+      if (
+        url.includes(`/api/list?driveId=android&path=${encodeURIComponent('/storage/emulated/0/Download/Carpeta')}`)
+      ) {
+        const child = androidItem({
+          fullName: 'CON.txt',
+          name: 'CON',
+          ext: 'txt',
+          path: '/storage/emulated/0/Download/Carpeta',
+        });
+        return new Response(JSON.stringify([child]), { status: 200 });
+      }
+      throw new Error('Unexpected request: ' + url);
+    });
+    const { ops } = androidHarness();
+    const folder = androidItem({ fullName: 'Carpeta', name: 'Carpeta', ext: '', isDirectory: true });
+
+    await expect(
+      ops.createArchive([folder], 'copia', 'android', '/storage/emulated/0/Download', 'ZIP'),
+    ).rejects.toThrow('CON.txt');
+    expect(calls.some((url) => url.includes('/api/archives/zip/create'))).toBe(false);
+  });
+
+  it('refuses entries that collide when case is ignored', async () => {
+    setPlatformInfo(androidPlatform);
+    vi.stubGlobal('fetch', vi.fn());
+    const { ops } = androidHarness();
+    const sources = [
+      androidItem({ id: 'a', fullName: 'Nota.txt', name: 'Nota', ext: 'txt' }),
+      androidItem({ id: 'b', fullName: 'nota.txt', name: 'nota', ext: 'txt' }),
+    ];
+
+    await expect(ops.createArchive(sources, 'copia', 'android', '/storage/emulated/0/Download', 'ZIP')).rejects.toThrow(
+      'nota.txt',
+    );
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('stops before starting the native job when the task is aborted during validation', async () => {
+    setPlatformInfo(androidPlatform);
+    const controller = new AbortController();
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes('/api/list')) {
+        controller.abort();
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      throw new Error('Unexpected request: ' + url);
+    });
+    const { ops } = androidHarness();
+    const folder = androidItem({ fullName: 'Carpeta', name: 'Carpeta', ext: '', isDirectory: true });
+
+    await expect(
+      ops.createArchive([folder], 'copia', 'android', '/storage/emulated/0/Download', 'ZIP', {
+        signal: controller.signal,
+      }),
+    ).rejects.toThrow(/abort/i);
+    expect(calls.some((url) => url.includes('/api/archives/zip/create'))).toBe(false);
+  });
+
+  it('reports a cancelled native extraction as cancelled, not as a corrupt archive', async () => {
+    setPlatformInfo(androidPlatform);
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/archives/zip/list')) {
+        return new Response(
+          JSON.stringify({ entries: [{ name: 'nota.txt', dir: false, size: 4, modified: 1_700_000_000_000 }] }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/api/archives/zip/extract-entry')) {
+        return new Response(JSON.stringify({ ok: true, jobId: 'zx-1' }), { status: 200 });
+      }
+      if (url.includes('/api/archives/zip/job')) {
+        return new Response(JSON.stringify({ ok: true, status: 'cancelled', bytesDone: 0, bytesTotal: 4 }), {
+          status: 200,
+        });
+      }
+      if (url.includes('/api/archives/zip/cancel')) return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      throw new Error('Unexpected request: ' + url);
+    });
+    const { ops } = androidHarness();
+    const source = androidItem({ fullName: 'demo.zip', name: 'demo', ext: 'zip' });
+
+    await expect(ops.extractArchive(source, 'android', '/storage/emulated/0/Download/dest')).rejects.toThrow(
+      'ZIP job cancelled',
+    );
+  });
+
+  it('starts the native job once every name is accepted', async () => {
+    setPlatformInfo(androidPlatform);
+    const requests: Array<{ url: string; body?: string }> = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      requests.push({ url, body: typeof init?.body === 'string' ? init.body : undefined });
+      if (url.includes('/api/list')) {
+        const child = androidItem({
+          fullName: 'dentro.txt',
+          name: 'dentro',
+          ext: 'txt',
+          path: '/storage/emulated/0/Download/Carpeta',
+        });
+        return new Response(JSON.stringify([child]), { status: 200 });
+      }
+      if (url.includes('/api/archives/zip/create')) {
+        return new Response(JSON.stringify({ ok: true, jobId: 'zc-1' }), { status: 200 });
+      }
+      if (url.includes('/api/archives/zip/job')) {
+        return new Response(
+          JSON.stringify({ ok: true, status: 'done', bytesDone: 3, bytesTotal: 3, currentEntry: '' }),
+          { status: 200 },
+        );
+      }
+      throw new Error('Unexpected request: ' + url);
+    });
+    let statCalls = 0;
+    const { ops } = androidHarness({
+      callServerFs: async () => {
+        statCalls++;
+        return statCalls === 1 ? null : { entries: [{ size: 321, modified: 1_700_000_000_000 }] };
+      },
+    });
+    const folder = androidItem({ fullName: 'Carpeta', name: 'Carpeta', ext: '', isDirectory: true });
+
+    const created = await ops.createArchive([folder], 'copia', 'android', '/storage/emulated/0/Download', 'ZIP');
+
+    expect(created.fullName).toBe('copia.zip');
+    expect(created.size).toBe(321);
+    expect(requests.some((request) => request.url.includes('/api/archives/zip/create'))).toBe(true);
+    expect(requests.some((request) => /\/api\/archives\/zip\/job\?id=zc-/.test(request.url))).toBe(true);
   });
 });

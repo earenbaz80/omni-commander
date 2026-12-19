@@ -43,6 +43,9 @@ export default defineConfig(({ command, mode }) => {
   // Inside Electron the app is already installed locally, so the PWA service
   // worker adds nothing and can serve stale cached assets. Skip it there.
   const isElectronBuild = mode === 'electron';
+  // The Android APK packages the same UI under assets/www and serves it from a
+  // local origin intercepted by the WebView; no service worker is needed there.
+  const isAndroidBuild = mode === 'android';
 
   // The product works with no connection, so the document says so to the
   // browser: nothing but its own files and the local API may load. This is
@@ -105,7 +108,7 @@ export default defineConfig(({ command, mode }) => {
       react(),
       tailwindcss(),
       contentSecurityPolicyMeta,
-      ...(isElectronBuild
+      ...(isElectronBuild || isAndroidBuild
         ? []
         : [
             VitePWA({
@@ -199,6 +202,12 @@ export default defineConfig(({ command, mode }) => {
     },
     build: {
       chunkSizeWarningLimit: 1000,
+      ...(isAndroidBuild
+        ? {
+            outDir: 'android/app/src/main/assets/www',
+            emptyOutDir: true,
+          }
+        : {}),
     },
     test: {
       environment: 'jsdom',

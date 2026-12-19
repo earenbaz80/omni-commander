@@ -9,7 +9,7 @@ import { fetchWithRetry } from '../utils/fetchWithRetry';
  * spellings of the same path are equal only where the filesystem folds case.
  * The server owns that answer; this module carries it to the renderer.
  */
-export type PlatformId = 'win32' | 'linux';
+export type PlatformId = 'win32' | 'linux' | 'android';
 
 export interface PlatformCapabilities {
   paths: boolean;
@@ -104,7 +104,7 @@ export function setPlatformInfo(info: PlatformInfo): PlatformInfo {
 function parsePlatformInfo(value: unknown): PlatformInfo | null {
   if (!value || typeof value !== 'object') return null;
   const record = value as Record<string, unknown>;
-  if (record.platform !== 'win32' && record.platform !== 'linux') return null;
+  if (record.platform !== 'win32' && record.platform !== 'linux' && record.platform !== 'android') return null;
   if (typeof record.caseSensitive !== 'boolean') return null;
   if (record.separator !== '/' && record.separator !== '\\') return null;
   const declared = record.capabilities;
