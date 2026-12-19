@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+#
+# Rejects commit messages that attribute the work to an AI assistant (for
+# example `Generated with Codebuff` or `Co-Authored-By: Codebuff ...`). Those
+# trailers make GitHub list the assistant as a contributor. Wired through
+# `core.hooksPath` by `npm run prepare` (scripts/install-git-hooks.cjs).
+set -eo pipefail
+
+cd "$(git rev-parse --show-toplevel)" || exit 0
+
+# Node is not always on the PATH Git gives a hook; the shared helper looks in the
+# usual install locations so the guard runs instead of being skipped.
+if [ -f .githooks/node-path.sh ]; then
+  . .githooks/node-path.sh
+  ensure_node || true
+fi
+
+if command -v node >/dev/null 2>&1 && [ -f scripts/commit-msg-guard.cjs ]; then
+  node scripts/commit-msg-guard.cjs "$1"
+  exit $?
+fi
+
+# Fallback for a machine without Node: the same rule in grep.
+if grep -Eiq '^[[:space:]]*(🤖|generated with)|^[[:space:]]*co-authored-by:.*(codebuff|freebuff|claude|anthropic|chatgpt|openai|copilot|cursor|windsurf|aider|gemini|codex)' "$1"; then
+  echo "commit-msg: commit rejected: messages must not name AI assistants as authors or generators." >&2
+  echo "Remove the attribution lines (see AGENTS.md)." >&2
+  exit 1
+fi
+exit 0

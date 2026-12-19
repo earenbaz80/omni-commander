@@ -8,7 +8,8 @@ what it now guarantees, wrapped at about 80 columns.
 
 **No assistant attribution.** Do not add "Generated with ..." lines, emoji footers, or
 `Co-Authored-By` trailers naming an AI tool or assistant. The message ends at its own last
-paragraph; who or what typed it is not part of the history.
+paragraph; who or what typed it is not part of the history. The `.githooks/commit-msg`
+hook rejects these lines before a commit is created.
 
 ## Measuring the E2E suite
 
