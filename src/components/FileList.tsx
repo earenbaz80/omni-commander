@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Copy, Scissors } from 'lucide-react';
+import { Copy, RefreshCw, Scissors } from 'lucide-react';
 import { FileTypeIcon, fileIconColor } from './FileTypeIcon';
 import { FileItem, SortField, SortDirection, ViewMode, LanguageCode } from '../types';
 import { ThemeConfig } from '../services/themeManager';
@@ -12,16 +12,18 @@ import { formatBytes } from '../utils/formatBytes';
 import { FileListStatusBar } from './FileListStatusBar';
 import { FileListHeader } from './FileListHeader';
 import { FileListGrid } from './FileListGrid';
-import { FileListRow, type FileListHandlers } from './FileListRow';
+import { FileListRow, ROW_SWIPE_WIDTH, type FileListHandlers, type RowQuickAction } from './FileListRow';
 import { getItemTextColor } from './fileListDisplay';
 import { appendPath, isPathAtOrInside } from '../services/platform';
 import { isCoarsePointer } from '../hooks/useDeviceLayout';
+import { useClickSuppression } from '../hooks/useTouchSwipe';
 
 const THUMB_MIN = 48;
 const THUMB_MAX = 192;
 const THUMB_STEP = 16;
 const THUMB_DEFAULT = 80;
 const THUMB_CELL_PADDING = 24;
+const PULL_REFRESH_THRESHOLD = 55;
 
 interface FileListProps {
   theme: ThemeConfig;
@@ -42,6 +44,7 @@ interface FileListProps {
   onGoParent: () => void;
   onContextMenu: (e: React.MouseEvent, item: FileItem | null) => void;
   onItemHover?: (e: React.MouseEvent, item: FileItem | null) => void;
+  onQuickAction?: (action: RowQuickAction, item: FileItem) => void;
   isActive: boolean;
   onActivate: () => void;
   panelSide: 'left' | 'right';
@@ -59,6 +62,10 @@ interface FileListProps {
   filterText?: string;
   onFilterChange?: (text: string) => void;
   onCloseFilterBar?: () => void;
+  /** Phone layout: no column header and a single tap opens the item. */
+  compact?: boolean;
+  /** Pull down from the top of the list to reload the folder on touch screens. */
+  onRefresh?: () => void;
 }
 
 const FileListComponent: React.FC<FileListProps> = ({
@@ -80,6 +87,7 @@ const FileListComponent: React.FC<FileListProps> = ({
   onGoParent,
   onContextMenu,
   onItemHover,
+  onQuickAction,
   isActive,
   onActivate,
   panelSide,
@@ -88,6 +96,8 @@ const FileListComponent: React.FC<FileListProps> = ({
   blinkingCursorEnabled = true,
   blinkingCursorColor = 'cyan',
   isFilterBarOpen = false,
+  compact = false,
+  onRefresh,
 }) => {
   const t = getTranslations(lang);
   const listContainerRef = useRef<HTMLDivElement>(null);
@@ -165,11 +175,19 @@ const FileListComponent: React.FC<FileListProps> = ({
   }, []);
 
   // Long press on a touch screen opens the same context menu as a right click.
-  // Pressing a folder or file and holding must not start the drag or open the
-  // item; a short tap still selects, and a double tap opens.
+  // A short tap opens the item; an active selection turns taps into toggles.
   const touchTimerRef = useRef<number | null>(null);
   const touchStartRef = useRef<{ x: number; y: number; idx: number } | null>(null);
-  const suppressClickRef = useRef(false);
+  const clickGuard = useClickSuppression();
+  const pullStartRef = useRef<{ x: number; y: number } | null>(null);
+  const pullDistanceRef = useRef(0);
+  const [pullDistance, setPullDistance] = useState(0);
+  const [rowSwipeOpenId, setRowSwipeOpenId] = useState<string | null>(null);
+  const [rowSwipeDrag, setRowSwipeDrag] = useState<{ id: string; dx: number } | null>(null);
+  const rowSwipeRef = useRef<{ id: string; x: number; y: number; base: number; active: boolean } | null>(null);
+  // Only the full list draws the swipe tray; grid cells have nothing to reveal.
+  const rowSwipeEnabled = compact && !!onQuickAction && viewMode === 'full';
+  const selectionMode = compact && selectedIds.length > 0;
 
   const clearTouchTimer = () => {
     if (touchTimerRef.current !== null) {
@@ -179,18 +197,63 @@ const FileListComponent: React.FC<FileListProps> = ({
     touchStartRef.current = null;
   };
 
-  useEffect(() => clearTouchTimer, []);
+  const closeRowSwipe = () => {
+    rowSwipeRef.current = null;
+    setRowSwipeOpenId(null);
+    setRowSwipeDrag(null);
+  };
+
+  const clearPull = () => {
+    pullStartRef.current = null;
+    pullDistanceRef.current = 0;
+    setPullDistance(0);
+  };
+
+  const setPull = (distance: number) => {
+    pullDistanceRef.current = distance;
+    setPullDistance(distance);
+  };
+
+  useEffect(() => () => clearTouchTimer(), []);
+  useEffect(() => {
+    clearPull();
+    closeRowSwipe();
+  }, [currentPath, viewMode]);
 
   const handleTouchStart = (e: React.TouchEvent) => {
+    // A previous long press, pull or swipe only suppresses its own click, not this touch.
+    clickGuard.clear();
+    rowSwipeRef.current = null;
+    setRowSwipeDrag(null);
     if (e.touches.length !== 1) {
       clearTouchTimer();
+      clearPull();
       return;
     }
-    const target = (e.target as Element | null)?.closest?.('[data-item-id]');
-    if (!target || (e.target as Element | null)?.closest?.('button')) return;
-    const idx = items.findIndex((item) => item.id === target.getAttribute('data-item-id'));
-    if (idx < 0) return;
     const touch = e.touches[0];
+    const source = e.target as Element | null;
+    const onControl = !!source?.closest?.('button, input, textarea, select');
+    const onSwipeAction = !!source?.closest?.('[data-row-swipe-action]');
+    const target = source?.closest?.('[data-item-id]');
+    const targetId = target?.getAttribute('data-item-id') ?? null;
+    if (rowSwipeOpenId && !onSwipeAction && rowSwipeOpenId !== targetId) closeRowSwipe();
+    if (onRefresh && !onControl && (listContainerRef.current?.scrollTop ?? 0) <= 0) {
+      pullStartRef.current = { x: touch.clientX, y: touch.clientY };
+    } else {
+      pullStartRef.current = null;
+    }
+    if (!target || onControl) return;
+    const idx = items.findIndex((item) => item.id === targetId);
+    if (idx < 0) return;
+    if (rowSwipeEnabled && targetId) {
+      rowSwipeRef.current = {
+        id: targetId,
+        x: touch.clientX,
+        y: touch.clientY,
+        base: rowSwipeOpenId === targetId ? -ROW_SWIPE_WIDTH : 0,
+        active: false,
+      };
+    }
     clearTouchTimer();
     touchStartRef.current = { x: touch.clientX, y: touch.clientY, idx };
     touchTimerRef.current = window.setTimeout(() => {
@@ -199,10 +262,8 @@ const FileListComponent: React.FC<FileListProps> = ({
       if (!start) return;
       const item = items[start.idx];
       if (!item) return;
-      suppressClickRef.current = true;
-      window.setTimeout(() => {
-        suppressClickRef.current = false;
-      }, 700);
+      clickGuard.suppress(700);
+      closeRowSwipe();
       soundManager.playKeyTick();
       onSelectIndex(start.idx);
       const point = {
@@ -216,11 +277,80 @@ const FileListComponent: React.FC<FileListProps> = ({
   };
 
   const handleTouchMove = (e: React.TouchEvent) => {
+    if (!e.touches.length) return;
+    const touch = e.touches[0];
+    const swipe = rowSwipeRef.current;
+    if (swipe) {
+      const dx = touch.clientX - swipe.x;
+      const dy = touch.clientY - swipe.y;
+      if (!swipe.active && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+        // Swiping left reveals the actions; an open row can also be pushed right to close.
+        if (dx < 0 || swipe.base < 0) {
+          swipe.active = true;
+          clearTouchTimer();
+          clearPull();
+        }
+      }
+      if (swipe.active) {
+        const offset = Math.max(-ROW_SWIPE_WIDTH, Math.min(0, swipe.base + dx));
+        setRowSwipeDrag({ id: swipe.id, dx: offset });
+        return;
+      }
+    }
+    if (pullStartRef.current) {
+      const pullDx = touch.clientX - pullStartRef.current.x;
+      const pullDy = touch.clientY - pullStartRef.current.y;
+      if (pullDy > 0 && pullDy > Math.abs(pullDx) * 1.4) {
+        clearTouchTimer();
+        setPull(Math.min(90, pullDy * 0.55));
+      } else if (Math.abs(pullDx) > 12 || pullDy < -12) {
+        clearPull();
+      }
+    }
     const start = touchStartRef.current;
-    if (!start || !e.touches.length) return;
-    const dx = Math.abs(e.touches[0].clientX - start.x);
-    const dy = Math.abs(e.touches[0].clientY - start.y);
-    if (dx > 10 || dy > 10) clearTouchTimer();
+    if (!start) return;
+    if (Math.abs(touch.clientX - start.x) > 10 || Math.abs(touch.clientY - start.y) > 10) clearTouchTimer();
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    clearTouchTimer();
+    const swipe = rowSwipeRef.current;
+    rowSwipeRef.current = null;
+    if (swipe?.active) {
+      const touch = e.changedTouches?.[0] ?? e.touches?.[0];
+      const dx = touch ? touch.clientX - swipe.x : 0;
+      const offset = Math.max(-ROW_SWIPE_WIDTH, Math.min(0, swipe.base + dx));
+      const open = offset <= -ROW_SWIPE_WIDTH * 0.45;
+      setRowSwipeOpenId(open ? swipe.id : null);
+      setRowSwipeDrag(null);
+      clearPull();
+      clickGuard.suppress(350);
+      return;
+    }
+    setRowSwipeDrag(null);
+    const pull = pullStartRef.current;
+    const distance = pullDistanceRef.current;
+    pullStartRef.current = null;
+    pullDistanceRef.current = 0;
+    setPullDistance(0);
+    if (!pull) return;
+    if (distance > 10) clickGuard.suppress(350);
+    if (distance >= PULL_REFRESH_THRESHOLD && onRefresh) {
+      soundManager.playKeyTick();
+      onRefresh();
+    }
+  };
+
+  const handleTouchCancel = () => {
+    rowSwipeRef.current = null;
+    setRowSwipeDrag(null);
+    clearTouchTimer();
+    clearPull();
+  };
+
+  const handleListScroll = () => {
+    if (!rowSwipeOpenId && !rowSwipeDrag) return;
+    closeRowSwipe();
   };
 
   // HTML5 Drag & Drop visual state
@@ -452,17 +582,38 @@ const FileListComponent: React.FC<FileListProps> = ({
       }}
     >
       {/* Table header columns, in the classic two-panel layout */}
-      <FileListHeader
-        theme={theme}
-        t={t}
-        items={items}
-        viewMode={viewMode}
-        sortField={sortField}
-        sortDirection={sortDirection}
-        colWidths={colWidths}
-        setColWidths={setColWidths}
-        onSort={onSort}
-      />
+      {!compact && (
+        <FileListHeader
+          theme={theme}
+          t={t}
+          items={items}
+          viewMode={viewMode}
+          sortField={sortField}
+          sortDirection={sortDirection}
+          colWidths={colWidths}
+          setColWidths={setColWidths}
+          onSort={onSort}
+        />
+      )}
+
+      {pullDistance > 0 && (
+        <div
+          className="pointer-events-none absolute left-1/2 top-0 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-b-lg border border-t-0 px-3 py-1 text-[10px] font-bold shadow-lg"
+          style={{
+            backgroundColor: theme.headerBg,
+            color: theme.headerText,
+            borderColor: theme.borderPanel,
+            opacity: Math.min(1, pullDistance / 35),
+            transform: `translate(-50%, ${Math.min(18, pullDistance * 0.35)}px)`,
+          }}
+        >
+          <RefreshCw
+            className={`w-3.5 h-3.5 ${pullDistance >= PULL_REFRESH_THRESHOLD ? 'animate-spin' : ''}`}
+            style={{ transform: `rotate(${pullDistance * 4}deg)` }}
+          />
+          <span>{t.refresh.replace(/\s*\([^)]*\)\s*$/, '')}</span>
+        </div>
+      )}
 
       <div
         ref={listContainerRef}
@@ -483,13 +634,24 @@ const FileListComponent: React.FC<FileListProps> = ({
         onContextMenu={(e) => onContextMenu(e, null)}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
-        onTouchEnd={clearTouchTimer}
-        onTouchCancel={clearTouchTimer}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchCancel}
+        onScroll={handleListScroll}
         onClickCapture={(e) => {
-          if (!suppressClickRef.current) return;
-          suppressClickRef.current = false;
-          e.preventDefault();
-          e.stopPropagation();
+          if (clickGuard.isSuppressed()) {
+            clickGuard.clear();
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
+          if (!rowSwipeOpenId) return;
+          const target = e.target as Element | null;
+          if (target?.closest?.('[data-row-swipe-action]')) return;
+          closeRowSwipe();
+          if (target?.closest?.('[data-item-id]') && !target.closest('button, input')) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
         }}
         onDragOver={handleDragOverContainer}
         onDragLeave={handleDragLeaveContainer}
@@ -505,7 +667,7 @@ const FileListComponent: React.FC<FileListProps> = ({
               soundManager.playDiskAccess();
               onGoParent();
             }}
-            className={`flex items-center justify-between px-[var(--space-2)] py-[var(--space-1)] cursor-pointer hover:bg-white/10 transition-colors group text-yellow-300 font-bold ${dragOverFolderId === 'parent_dir' ? 'ring-2 ring-amber-400 bg-amber-400/25 shadow' : ''}`}
+            className={`nc-parent-row flex items-center justify-between px-[var(--space-2)] py-[var(--space-1)] cursor-pointer hover:bg-white/10 transition-colors group text-yellow-300 font-bold ${dragOverFolderId === 'parent_dir' ? 'ring-2 ring-amber-400 bg-amber-400/25 shadow' : ''}`}
           >
             <div className="flex items-center gap-[var(--space-2)] flex-1 min-w-0">
               <FileTypeIcon kind="folder" color={fileIconColor('folder', theme)} className="w-3.5 h-3.5 shrink-0" />
@@ -521,6 +683,8 @@ const FileListComponent: React.FC<FileListProps> = ({
               const item = items[virtualRow.index];
               const idx = virtualRow.index;
               const isSelected = selectedIdSet.has(item.id);
+              const dragOffset = rowSwipeDrag?.id === item.id ? rowSwipeDrag.dx : null;
+              const swipeOffset = dragOffset ?? (rowSwipeOpenId === item.id ? -ROW_SWIPE_WIDTH : 0);
 
               return (
                 <FileListRow
@@ -542,6 +706,18 @@ const FileListComponent: React.FC<FileListProps> = ({
                   blinkingCursorColor={blinkingCursorColor}
                   dragOperation={dragOperation}
                   handlers={handlers}
+                  openOnTap={compact}
+                  selectionMode={selectionMode}
+                  swipeOffset={swipeOffset}
+                  swipeDragging={dragOffset !== null}
+                  onQuickAction={
+                    rowSwipeEnabled
+                      ? (action) => {
+                          closeRowSwipe();
+                          onQuickAction?.(action, item);
+                        }
+                      : undefined
+                  }
                 />
               );
             })}
@@ -565,6 +741,8 @@ const FileListComponent: React.FC<FileListProps> = ({
             totalSize={gridRowVirtualizer.getTotalSize()}
             measureElement={gridRowVirtualizer.measureElement}
             handlers={handlers}
+            openOnTap={compact}
+            selectionMode={selectionMode}
           />
         )}
 

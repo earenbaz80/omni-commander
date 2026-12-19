@@ -26,6 +26,8 @@ export interface ModalStack {
   handleTriggerCopy: () => void;
   handleTriggerMove: () => void;
   handleTriggerDelete: () => void;
+  /** Opens a transfer dialog for an explicit list, such as a swiped row. */
+  openTransferModalFor: (modal: 'copy' | 'move' | 'delete', items: FileItem[]) => void;
 }
 
 /** The dialogs that act on a list of files, and therefore need one to open. */
@@ -53,17 +55,22 @@ export function useModalStack(selection: SelectionSource): ModalStack {
   const [modalData, setModalData] = useState<ModalData | null>(null);
   const [selectedFileForModal, setSelectedFileForModal] = useState<FileItem | null>(null);
 
+  const openTransferModalWith = useCallback((modal: 'copy' | 'move' | 'delete', items: FileItem[]) => {
+    if (items.length === 0) return;
+    soundManager.playKeyTick();
+    setModalData({ items, type: modal });
+    setActiveModalState(modal);
+  }, []);
+
   const openTransferModal = useCallback(
     (modal: ActiveModal): boolean => {
       if (!isSelectionModal(modal)) return false;
       const snapshot = selection.current();
       if (snapshot.length === 0) return true;
-      soundManager.playKeyTick();
-      setModalData({ items: snapshot, type: modal });
-      setActiveModalState(modal);
+      openTransferModalWith(modal, snapshot);
       return true;
     },
-    [selection],
+    [selection, openTransferModalWith],
   );
 
   // One funnel for every entry point — toolbar, menu bar, user menu, F-key bar —
@@ -103,5 +110,6 @@ export function useModalStack(selection: SelectionSource): ModalStack {
     handleTriggerCopy,
     handleTriggerMove,
     handleTriggerDelete,
+    openTransferModalFor: openTransferModalWith,
   };
 }

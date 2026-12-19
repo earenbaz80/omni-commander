@@ -38,7 +38,11 @@ interface ContextMenuProps {
   onView: () => void;
   /** Hands the target to the Windows "Open with" chooser. */
   onOpenWith?: () => void;
+  /** Android has one chooser instead of a program list, so the entry opens it directly. */
+  openWithDirect?: boolean;
   canOpenWith?: boolean;
+  /** Android Share sheet for the target file. */
+  onShareFiles?: () => void;
   canChecksum?: boolean;
   /** Read-only drive: hide the commands that write or edit at the target. */
   readOnly?: boolean;
@@ -106,6 +110,8 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   onClose,
   onView,
   onOpenWith,
+  openWithDirect = false,
+  onShareFiles,
   onEdit,
   onCopy,
   onMove,
@@ -269,7 +275,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
       aria-label={t.contextMenuLabel}
       tabIndex={-1}
       onKeyDown={handleKeyDown}
-      className="fixed z-50 max-h-[calc(100vh-16px)] w-56 overflow-y-auto rounded border shadow-2xl py-[var(--space-1)] text-xs font-mono select-none"
+      className="nc-context-menu fixed z-50 max-h-[calc(100vh-16px)] w-56 overflow-y-auto rounded border shadow-2xl py-[var(--space-1)] text-xs font-mono select-none"
       style={{
         left: `${pos.left}px`,
         top: `${pos.top}px`,
@@ -298,72 +304,91 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             <span className="opacity-60">F3</span>
           </MenuItem>
 
-          {!targetItem.isDirectory && canOpenWith && onOpenWith && (
-            <>
+          {!targetItem.isDirectory &&
+            canOpenWith &&
+            onOpenWith &&
+            (openWithDirect ? (
               <MenuItem
-                aria-expanded={openWithExpanded}
-                onClick={toggleOpenWith}
-                className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center justify-between cursor-pointer"
+                onClick={() => handleAction(onOpenWith)}
+                className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center gap-[var(--space-2)] cursor-pointer"
               >
-                <span className="flex items-center gap-[var(--space-2)]">
-                  <ExternalLink className="w-3.5 h-3.5 text-violet-300" /> {t.openWith}
-                </span>
-                <span className="opacity-60">{openWithExpanded ? '▾' : '▸'}</span>
+                <ExternalLink className="w-3.5 h-3.5 text-violet-300" /> {t.openWith}
               </MenuItem>
-              {openWithExpanded && (
-                <div
-                  role="group"
-                  aria-label={t.openWith}
-                  className="ml-[var(--space-3)] border-l border-white/10 pl-[var(--space-1)]"
+            ) : (
+              <>
+                <MenuItem
+                  aria-expanded={openWithExpanded}
+                  onClick={toggleOpenWith}
+                  className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center justify-between cursor-pointer"
                 >
-                  {/* The app's own tools come first: they need no Windows dialog
-                      and no registration, and they are the reason to stay inside
-                      OmniCommander. */}
-                  {onOpenInApp &&
-                    appTargetsFor(targetItem).map((target) => (
+                  <span className="flex items-center gap-[var(--space-2)]">
+                    <ExternalLink className="w-3.5 h-3.5 text-violet-300" /> {t.openWith}
+                  </span>
+                  <span className="opacity-60">{openWithExpanded ? '▾' : '▸'}</span>
+                </MenuItem>
+                {openWithExpanded && (
+                  <div
+                    role="group"
+                    aria-label={t.openWith}
+                    className="ml-[var(--space-3)] border-l border-white/10 pl-[var(--space-1)]"
+                  >
+                    {/* The app's own tools come first: they need no Windows dialog
+                        and no registration, and they are the reason to stay inside
+                        OmniCommander. */}
+                    {onOpenInApp &&
+                      appTargetsFor(targetItem).map((target) => (
+                        <MenuItem
+                          key={target}
+                          onClick={() => handleAction(() => onOpenInApp(target))}
+                          className="w-full truncate text-left px-[var(--space-3)] py-[var(--space-1)] hover:bg-white/20 cursor-pointer"
+                        >
+                          {target === 'image'
+                            ? t.toolImageStudio
+                            : target === 'media'
+                              ? t.openMediaPlayer
+                              : target === 'text'
+                                ? t.openTextEditor
+                                : t.openTerminal}
+                        </MenuItem>
+                      ))}
+                    {onOpenInApp && <div role="separator" className="h-px bg-current opacity-20 my-[var(--space-1)]" />}
+                    {openWithLoading && (
+                      <div role="presentation" className="px-[var(--space-3)] py-[var(--space-1)] opacity-60">
+                        …
+                      </div>
+                    )}
+                    {!openWithLoading && openWithPrograms?.length === 0 && (
+                      <div role="presentation" className="px-[var(--space-3)] py-[var(--space-1)] opacity-60">
+                        {t.openWithNoPrograms}
+                      </div>
+                    )}
+                    {(openWithPrograms ?? []).map((program) => (
                       <MenuItem
-                        key={target}
-                        onClick={() => handleAction(() => onOpenInApp(target))}
+                        key={program.id}
+                        onClick={() => handleAction(() => onOpenWithProgram?.(program))}
                         className="w-full truncate text-left px-[var(--space-3)] py-[var(--space-1)] hover:bg-white/20 cursor-pointer"
                       >
-                        {target === 'image'
-                          ? t.toolImageStudio
-                          : target === 'media'
-                            ? t.openMediaPlayer
-                            : target === 'text'
-                              ? t.openTextEditor
-                              : t.openTerminal}
+                        {program.name}
                       </MenuItem>
                     ))}
-                  {onOpenInApp && <div role="separator" className="h-px bg-current opacity-20 my-[var(--space-1)]" />}
-                  {openWithLoading && (
-                    <div role="presentation" className="px-[var(--space-3)] py-[var(--space-1)] opacity-60">
-                      …
-                    </div>
-                  )}
-                  {!openWithLoading && openWithPrograms?.length === 0 && (
-                    <div role="presentation" className="px-[var(--space-3)] py-[var(--space-1)] opacity-60">
-                      {t.openWithNoPrograms}
-                    </div>
-                  )}
-                  {(openWithPrograms ?? []).map((program) => (
                     <MenuItem
-                      key={program.id}
-                      onClick={() => handleAction(() => onOpenWithProgram?.(program))}
-                      className="w-full truncate text-left px-[var(--space-3)] py-[var(--space-1)] hover:bg-white/20 cursor-pointer"
+                      onClick={() => handleAction(onOpenWith)}
+                      className="w-full text-left px-[var(--space-3)] py-[var(--space-1)] hover:bg-white/20 cursor-pointer opacity-80"
                     >
-                      {program.name}
+                      {t.openWithOtherApp}
                     </MenuItem>
-                  ))}
-                  <MenuItem
-                    onClick={() => handleAction(onOpenWith)}
-                    className="w-full text-left px-[var(--space-3)] py-[var(--space-1)] hover:bg-white/20 cursor-pointer opacity-80"
-                  >
-                    {t.openWithOtherApp}
-                  </MenuItem>
-                </div>
-              )}
-            </>
+                  </div>
+                )}
+              </>
+            ))}
+
+          {!targetItem.isDirectory && onShareFiles && (
+            <MenuItem
+              onClick={() => handleAction(onShareFiles)}
+              className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center gap-[var(--space-2)] cursor-pointer"
+            >
+              <Share2 className="w-3.5 h-3.5 text-emerald-300" /> {t.share}
+            </MenuItem>
           )}
 
           {!targetItem.isDirectory && !readOnly && (

@@ -5,16 +5,27 @@ import { setPlatformInfo, type PlatformInfo } from '../services/platform';
 import type { ConflictResolution, FileItem, PanelTab, UserSettings } from '../types';
 import type { ExtractConflict } from '../services/fileArchiveOps';
 
-const { addTask, updateTaskMeta, playSuccess, deleteItems, createPasswordRecord, setSettings, extractArchive } =
-  vi.hoisted(() => ({
-    addTask: vi.fn(() => 'task-1'),
-    updateTaskMeta: vi.fn(),
-    playSuccess: vi.fn(),
-    deleteItems: vi.fn<(items: unknown, useTrash: boolean) => Promise<void>>(async () => undefined),
-    createPasswordRecord: vi.fn(async () => ({ hash: 'derivado', salt: 'sal' })),
-    setSettings: vi.fn(),
-    extractArchive: vi.fn(),
-  }));
+const {
+  addTask,
+  updateTaskMeta,
+  playSuccess,
+  deleteItems,
+  createPasswordRecord,
+  setSettings,
+  extractArchive,
+  setServerExtractionPaused,
+} = vi.hoisted(() => ({
+  addTask: vi.fn(() => 'task-1'),
+  updateTaskMeta: vi.fn(),
+  playSuccess: vi.fn(),
+  deleteItems: vi.fn<(items: unknown, useTrash: boolean) => Promise<void>>(async () => undefined),
+  createPasswordRecord: vi.fn(async () => ({ hash: 'derivado', salt: 'sal' })),
+  setSettings: vi.fn(),
+  extractArchive: vi.fn(),
+  setServerExtractionPaused: vi.fn(async () => undefined),
+}));
+
+vi.mock('../services/serverArchive', () => ({ setServerExtractionPaused }));
 
 vi.mock('../services/taskQueueManager', () => ({
   taskQueue: { addTask, updateTaskMeta, updateTaskFiles: vi.fn() },
@@ -82,6 +93,7 @@ beforeEach(() => {
   setSettings.mockClear();
   createPasswordRecord.mockClear();
   extractArchive.mockReset();
+  setServerExtractionPaused.mockClear();
 });
 
 describe('useFileOperations delete', () => {
@@ -234,5 +246,70 @@ describe('useFileOperations', () => {
 
     await waitFor(() => expect(answered).toBe('overwrite'));
     expect(result.current.extractConflict).toBeNull();
+  });
+
+  /**
+   * Each extracted member is its own native job. When the task is paused while
+   * one finishes, the next id must be held too instead of running at full pace.
+   */
+  it('resends the paused state to the next native entry job', async () => {
+    vi.useFakeTimers();
+    try {
+      let run:
+        | ((
+            progress: (transferred: number, total: number) => void,
+            signal: { paused: boolean; cancelled: boolean },
+          ) => Promise<void>)
+        | undefined;
+      addTask.mockImplementation(((
+        _type: string,
+        _title: string,
+        _detail: unknown,
+        _total: number,
+        executor: (
+          progress: (transferred: number, total: number) => void,
+          signal: { paused: boolean; cancelled: boolean },
+        ) => Promise<void>,
+      ) => {
+        run = (progress, signal) => executor(progress, signal);
+        return 'task-2';
+      }) as never);
+      let release: (() => void) | undefined;
+      const pending = new Promise<number>((resolve) => {
+        release = () => resolve(1);
+      });
+      let hooksRef: { onJob?: (id: string) => void } | null = null;
+      extractArchive.mockImplementation((async (
+        _source: FileItem,
+        _drive: string,
+        _path: string,
+        _entry: string | undefined,
+        hooks: { onJob?: (id: string) => void },
+      ) => {
+        hooksRef = hooks;
+        hooks.onJob?.('entry-1');
+        return pending;
+      }) as never);
+      const { result } = render();
+      await result.current.handleExtractZip(item('demo.zip'));
+
+      const signal = { paused: false, cancelled: false };
+      const finish = run!(() => {}, signal);
+      await vi.advanceTimersByTimeAsync(0);
+
+      signal.paused = true;
+      await vi.advanceTimersByTimeAsync(200);
+      expect(setServerExtractionPaused).toHaveBeenCalledWith('entry-1', true);
+
+      // The first member finishes while the task is still paused.
+      hooksRef!.onJob?.('entry-2');
+      await vi.advanceTimersByTimeAsync(200);
+      expect(setServerExtractionPaused).toHaveBeenCalledWith('entry-2', true);
+
+      release!();
+      await finish;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -14,6 +14,7 @@ import { QuickViewPane } from './QuickViewPane';
 import { FileList } from './FileList';
 import { PanelBrowser } from './PanelBrowser';
 import { usePlatformInfo } from '../hooks/usePlatformInfo';
+import type { RowQuickAction } from './FileListRow';
 
 interface PanelViewProps {
   side: 'left' | 'right';
@@ -21,6 +22,10 @@ interface PanelViewProps {
   widthPercent: number;
   /** Panels stacked (top/bottom) instead of side by side. */
   stacked?: boolean;
+  /** Phone layout: no drive bar or tab strip, compact path bar and touch list. */
+  compact?: boolean;
+  /** Two compact panes share the screen: mark which one owns the bottom bar. */
+  compactDual?: boolean;
   currentTheme: ThemeConfig;
   themeForFileList: ThemeConfig;
   lang: LanguageCode;
@@ -74,6 +79,7 @@ interface PanelViewProps {
   onOpenItem: (item: FileItem) => void;
   onContextMenu: (e: React.MouseEvent, item: FileItem | null) => void;
   onItemHover: (e: React.MouseEvent, item: FileItem | null) => void;
+  onQuickAction?: (action: RowQuickAction, item: FileItem) => void;
   /** Address the pane shows instead of its files, while the browser is open in it. */
   browserUrl?: string;
   onCloseBrowser?: () => void;
@@ -130,8 +136,11 @@ export const PanelView: React.FC<PanelViewProps> = ({
   onOpenItem,
   onContextMenu,
   onItemHover,
+  onQuickAction,
   browserUrl,
   onCloseBrowser,
+  compact = false,
+  compactDual = false,
 }) => {
   const isActive = activePanel === side;
   // The row of drives is an offer to switch volumes; a host that declares none
@@ -142,8 +151,10 @@ export const PanelView: React.FC<PanelViewProps> = ({
   return (
     <div
       data-panel-side={side}
-      className={`flex flex-row min-h-0 border rounded shadow-md overflow-hidden transition-all ${
-        isActive ? 'ring-2' : 'opacity-90'
+      className={`flex flex-row min-h-0 overflow-hidden transition-all ${
+        compact
+          ? `border-0 rounded-none shadow-none ${compactDual && isActive ? 'ring-1 ring-inset ring-amber-300' : ''}`
+          : `border rounded shadow-md ${isActive ? 'ring-2' : 'opacity-90'}`
       }`}
       style={{
         // Stacked panes are sized by flex share rather than by percentage
@@ -190,7 +201,7 @@ export const PanelView: React.FC<PanelViewProps> = ({
       )}
 
       <div className="flex-1 flex flex-col min-h-0 min-w-0">
-        {capabilities.volumes && (
+        {capabilities.volumes && !compact && (
           <DriveBar
             theme={currentTheme}
             drives={drives}
@@ -215,18 +226,20 @@ export const PanelView: React.FC<PanelViewProps> = ({
           <PanelBrowser theme={currentTheme} lang={lang} startUrl={browserUrl} onClose={onCloseBrowser ?? (() => {})} />
         ) : (
           <>
-            <PanelTabs
-              theme={currentTheme}
-              lang={lang}
-              tabs={panel.tabs}
-              activeTabId={panel.activeTabId}
-              onSelectTab={onSelectTab}
-              onNewTab={onNewTab}
-              onCloseTab={onCloseTab}
-              onToggleLockTab={onToggleLockTab}
-              onDuplicateTab={onDuplicateTab}
-              isActive={isActive}
-            />
+            {!compact && (
+              <PanelTabs
+                theme={currentTheme}
+                lang={lang}
+                tabs={panel.tabs}
+                activeTabId={panel.activeTabId}
+                onSelectTab={onSelectTab}
+                onNewTab={onNewTab}
+                onCloseTab={onCloseTab}
+                onToggleLockTab={onToggleLockTab}
+                onDuplicateTab={onDuplicateTab}
+                isActive={isActive}
+              />
+            )}
 
             <PathBar
               lang={lang}
@@ -257,6 +270,7 @@ export const PanelView: React.FC<PanelViewProps> = ({
               isActive={isActive}
               isTreeVisible={isTreeVisible}
               onToggleTree={onToggleTree}
+              compact={compact}
             />
 
             {drives.length === 0 ? (
@@ -299,6 +313,7 @@ export const PanelView: React.FC<PanelViewProps> = ({
                 onGoParent={onGoParent}
                 onContextMenu={onContextMenu}
                 onItemHover={onItemHover}
+                onQuickAction={onQuickAction}
                 isActive={isActive}
                 onActivate={() => setActivePanel(side)}
                 panelSide={side}
@@ -316,6 +331,8 @@ export const PanelView: React.FC<PanelViewProps> = ({
                   }))
                 }
                 onCloseFilterBar={() => setIsFilterOpen(false)}
+                compact={compact}
+                onRefresh={onRefresh}
               />
             )}
           </>

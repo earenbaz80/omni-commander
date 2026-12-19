@@ -58,6 +58,10 @@ interface FileListGridProps {
   totalSize: number;
   measureElement: (element: Element | null) => void;
   handlers: FileListHandlers;
+  /** Touch layout: one tap opens the cell instead of only selecting it. */
+  openOnTap?: boolean;
+  /** Touch layout with items selected: one tap toggles selection. */
+  selectionMode?: boolean;
 }
 
 /**
@@ -80,6 +84,8 @@ export const FileListGrid: React.FC<FileListGridProps> = ({
   totalSize,
   measureElement,
   handlers,
+  openOnTap = false,
+  selectionMode = false,
 }) => (
   <div style={{ height: `${totalSize}px`, position: 'relative', width: '100%' }}>
     {virtualRows.map((virtualRow) => {
@@ -123,14 +129,28 @@ export const FileListGrid: React.FC<FileListGridProps> = ({
                   onDragOver={(e) => handlers.dragOver(e, item)}
                   onDragLeave={(e) => handlers.dragLeave(e, item)}
                   onDrop={(e) => handlers.drop(e, item)}
-                  onClick={() => {
+                  onClick={(e) => {
+                    if (openOnTap && e.detail > 1) return;
+                    if (openOnTap && selectionMode) {
+                      soundManager.playSelectSound();
+                      handlers.toggleSelect(item.id);
+                      return;
+                    }
                     soundManager.playKeyTick();
                     handlers.selectIndex(idx);
+                    if (openOnTap) {
+                      soundManager.playDiskAccess();
+                      handlers.openItem(item);
+                    }
                   }}
-                  onDoubleClick={() => {
-                    soundManager.playDiskAccess();
-                    handlers.openItem(item);
-                  }}
+                  onDoubleClick={
+                    openOnTap
+                      ? undefined
+                      : () => {
+                          soundManager.playDiskAccess();
+                          handlers.openItem(item);
+                        }
+                  }
                   onContextMenu={(e) => {
                     e.stopPropagation();
                     handlers.selectIndex(idx);
@@ -181,14 +201,28 @@ export const FileListGrid: React.FC<FileListGridProps> = ({
                   onDragOver={(e) => handlers.dragOver(e, item)}
                   onDragLeave={(e) => handlers.dragLeave(e, item)}
                   onDrop={(e) => handlers.drop(e, item)}
-                  onClick={() => {
+                  onClick={(e) => {
+                    if (openOnTap && e.detail > 1) return;
+                    if (openOnTap && selectionMode) {
+                      soundManager.playSelectSound();
+                      handlers.toggleSelect(item.id);
+                      return;
+                    }
                     soundManager.playKeyTick();
                     handlers.selectIndex(idx);
+                    if (openOnTap) {
+                      soundManager.playDiskAccess();
+                      handlers.openItem(item);
+                    }
                   }}
-                  onDoubleClick={() => {
-                    soundManager.playDiskAccess();
-                    handlers.openItem(item);
-                  }}
+                  onDoubleClick={
+                    openOnTap
+                      ? undefined
+                      : () => {
+                          soundManager.playDiskAccess();
+                          handlers.openItem(item);
+                        }
+                  }
                   onContextMenu={(e) => {
                     e.stopPropagation();
                     handlers.selectIndex(idx);
@@ -247,14 +281,28 @@ export const FileListGrid: React.FC<FileListGridProps> = ({
                 onDragOver={(e) => handlers.dragOver(e, item)}
                 onDragLeave={(e) => handlers.dragLeave(e, item)}
                 onDrop={(e) => handlers.drop(e, item)}
-                onClick={() => {
+                onClick={(e) => {
+                  if (openOnTap && e.detail > 1) return;
+                  if (openOnTap && selectionMode) {
+                    soundManager.playSelectSound();
+                    handlers.toggleSelect(item.id);
+                    return;
+                  }
                   soundManager.playKeyTick();
                   handlers.selectIndex(idx);
+                  if (openOnTap) {
+                    soundManager.playDiskAccess();
+                    handlers.openItem(item);
+                  }
                 }}
-                onDoubleClick={() => {
-                  soundManager.playDiskAccess();
-                  handlers.openItem(item);
-                }}
+                onDoubleClick={
+                  openOnTap
+                    ? undefined
+                    : () => {
+                        soundManager.playDiskAccess();
+                        handlers.openItem(item);
+                      }
+                }
                 onContextMenu={(e) => {
                   e.stopPropagation();
                   handlers.selectIndex(idx);

@@ -115,6 +115,8 @@ export interface ModalLayerTreeHandle {
   visible: boolean;
   onToggle: () => void;
   buttonRef: RefObject<HTMLButtonElement | null>;
+  /** Phone layout has its own navigation drawer, so the edge tab is hidden. */
+  hidden?: boolean;
 }
 
 export interface AppModalLayerProps {
@@ -235,15 +237,17 @@ export function AppModalLayer({ ui, panels, modal, transfers, files, commands, t
         />
       )}
 
-      <button
-        ref={treeHandle.buttonRef}
-        onClick={treeHandle.onToggle}
-        className="fixed left-0 top-1/2 -translate-y-1/2 z-[10000] w-6 h-14 rounded-r-md border border-l-0 text-[11px] font-bold flex items-center justify-center cursor-pointer shadow-lg"
-        style={{ backgroundColor: ui.theme.headerBg, color: ui.theme.headerText, borderColor: ui.theme.borderPanel }}
-        title={t.toggleTreeTooltip}
-      >
-        {treeHandle.visible ? '◁' : '▷'}
-      </button>
+      {!treeHandle.hidden && (
+        <button
+          ref={treeHandle.buttonRef}
+          onClick={treeHandle.onToggle}
+          className="fixed left-0 top-1/2 -translate-y-1/2 z-[10000] w-6 h-14 rounded-r-md border border-l-0 text-[11px] font-bold flex items-center justify-center cursor-pointer shadow-lg"
+          style={{ backgroundColor: ui.theme.headerBg, color: ui.theme.headerText, borderColor: ui.theme.borderPanel }}
+          title={t.toggleTreeTooltip}
+        >
+          {treeHandle.visible ? '◁' : '▷'}
+        </button>
+      )}
     </>
   );
 }

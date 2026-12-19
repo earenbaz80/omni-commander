@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { FileItem, CommandHistoryItem, FolderPasswordRecord, LanguageCode } from './types';
+import { FileItem, CommandHistoryItem, FolderPasswordRecord, LanguageCode, SortField, ViewMode } from './types';
 import { CleanupTargetId, fsEngine } from './services/fileSystem';
 import { themes, ThemeConfig } from './services/themeManager';
 import { getTranslations, setCurrentLang } from './i18n/translations';
@@ -16,7 +16,7 @@ import { useModalStack } from './hooks/useModalStack';
 import { useSettings } from './hooks/useSettings';
 import { useSplitter } from './hooks/useSplitter';
 import { resolvePaneLayout, useDeviceLayout } from './hooks/useDeviceLayout';
-import { MobilePaneSwitcher } from './components/MobilePaneSwitcher';
+import { MobileShell, type MobileShellHandle } from './components/MobileShell';
 import { useDrives } from './hooks/useDrives';
 import { useElevation } from './hooks/useElevation';
 import { useAppLock } from './hooks/useAppLock';
@@ -28,6 +28,7 @@ import { useArchivePassword } from './hooks/useArchivePassword';
 import { useTrayBridge } from './hooks/useTrayBridge';
 import { usePasswordMigration } from './hooks/usePasswordMigration';
 import { loadPlatformInfo, samePath } from './services/platform';
+import { usePlatformInfo } from './hooks/usePlatformInfo';
 
 import { CommandLineBar } from './components/CommandLineBar';
 import { FunctionKeyBar } from './components/FunctionKeyBar';
@@ -120,6 +121,7 @@ export default function App() {
     handleTriggerCopy,
     handleTriggerMove,
     handleTriggerDelete,
+    openTransferModalFor,
   } = useModalStack(selectionRef);
   // Bumped to make the command console show its output drawer.
   const [consoleOpenNonce, setConsoleOpenNonce] = useState(0);
@@ -142,15 +144,14 @@ export default function App() {
   // MS-DOS Command History
   const [commandHistory, setCommandHistory] = useState<CommandHistoryItem[]>([]);
 
-  // Phones and folded foldables show one pane at full size; a foldable opened
-  // flat exposes two viewport segments, and the hinge decides which way the two
-  // panes are arranged (columns across a vertical hinge, rows across a
-  // horizontal one). A desktop window keeps the layout the user picked.
+  // The touch shell covers phones, foldables and tablets. A foldable opened flat
+  // exposes two viewport segments and its hinge decides the pane direction; a
+  // phone or folded foldable stays in one pane. A desktop window keeps the
+  // layout the user picked.
   const deviceLayout = useDeviceLayout();
-  // Panels can be arranged side by side (the historical layout) or stacked,
-  // which is what a wide monitor wants: two full-width panes instead of two
-  // narrow columns. The splitter follows whichever axis is on screen.
-  const { autoSingle, stackedPanels, singlePane, showFunctionBar } = resolvePaneLayout(deviceLayout, settings);
+  const platformInfo = usePlatformInfo();
+  const { mobile, dualCapable, stackedPanels, singlePane } = resolvePaneLayout(deviceLayout, settings);
+  const mobileShellRef = useRef<MobileShellHandle>(null);
 
   // Manual Panel Resizing State
   const {
@@ -419,17 +420,165 @@ export default function App() {
     return () => document.removeEventListener('mousedown', onPointerDown);
   }, [leftPanel.isTreeVisible, isDraggingSplitter]);
 
+  const clearActiveSelection = useCallback(() => {
+    const setter = activePanel === 'left' ? setLeftPanel : setRightPanel;
+    setter((p) => ({
+      ...p,
+      tabs: p.tabs.map((tab) => (tab.id === p.activeTabId ? { ...tab, selectedIds: [] } : tab)),
+    }));
+  }, [activePanel, setLeftPanel, setRightPanel]);
+
+  const changeActiveViewMode = useCallback(
+    (mode: ViewMode) => {
+      const setter = activePanel === 'left' ? setLeftPanel : setRightPanel;
+      setter((p) => ({
+        ...p,
+        tabs: p.tabs.map((tab) => (tab.id === p.activeTabId ? { ...tab, viewMode: mode } : tab)),
+      }));
+    },
+    [activePanel, setLeftPanel, setRightPanel],
+  );
+
+  const handleActiveSort = useCallback(
+    (field: SortField) => {
+      if (activePanel === 'left') handleLeftSort(field);
+      else handleRightSort(field);
+    },
+    [activePanel, handleLeftSort, handleRightSort],
+  );
+
+  const toggleMobileSplit = useCallback(() => {
+    setSettings((s) => ({ ...s, splitLayout: s.splitLayout === 'single' ? 'horizontal' : 'single' }));
+  }, [setSettings]);
+
+  const switchActivePanel = useCallback(() => {
+    setActivePanel((current) => (current === 'left' ? 'right' : 'left'));
+  }, []);
+
+  // Android can hand the selected real files to the system Share sheet. The
+  // folder itself is not shareable this way, so only files count.
+  const mobileShareSelection =
+    platformInfo.platform === 'android'
+      ? activeItems.filter(
+          (item) => currentActiveTab.selectedIds.includes(item.id) && !item.isDirectory && fsEngine.isRealFile(item),
+        )
+      : [];
+
+  const handleMobileShareSelection = () => {
+    if (mobileShareSelection.length === 0) return;
+    soundManager.playKeyTick();
+    void (async () => {
+      try {
+        if (await fsEngine.shareFiles(mobileShareSelection, t.share)) return;
+        const reason = fsEngine.lastServerError;
+        alert(reason === 'NO_APP' ? t.shareNoApps : reason || t.shareMenuFailed);
+      } catch {
+        alert(t.shareMenuFailed);
+      }
+    })();
+  };
+
+  // A row swiped on a phone acts on itself, or on the whole selection when the
+  // row is already part of it. The snapshot goes straight to the dialog so the
+  // action does not depend on the selection changing first.
+  const handlePanelQuickAction = useCallback(
+    (side: 'left' | 'right', action: 'copy' | 'move' | 'delete', item: FileItem) => {
+      const sideTab = side === 'left' ? leftTab : rightTab;
+      const sideItems = side === 'left' ? leftItems : rightItems;
+      const selected = sideTab.selectedIds.includes(item.id)
+        ? sideItems.filter((entry) => sideTab.selectedIds.includes(entry.id))
+        : [];
+      if (side !== activePanel) setActivePanel(side);
+      openTransferModalFor(action, selected.length > 0 ? selected : [item]);
+    },
+    [activePanel, leftItems, leftTab, openTransferModalFor, rightItems, rightTab],
+  );
+
+  // Android back gesture: close the top overlay, then leave modal/menu, then go
+  // to the parent folder. Returning false lets MainActivity leave the app.
+  useEffect(() => {
+    const w = window as unknown as { omniHandleBack?: () => boolean };
+    w.omniHandleBack = () => {
+      if (isAppLocked) return true;
+      if (mobileShellRef.current?.closeOverlays()) return true;
+      // Prompts raised above the active modal are the real top layer; close
+      // them in the same top-to-bottom order they are painted.
+      if (passwordRequest) {
+        void settlePassword(null);
+        return true;
+      }
+      if (transferQueue.freeSpacePrompt) {
+        transferQueue.dismissFreeSpacePrompt();
+        return true;
+      }
+      if (transferQueue.conflictPrompt) {
+        transferQueue.handleAbortConflict();
+        return true;
+      }
+      if (fileOperations.extractConflict) {
+        fileOperations.handleAbortExtractConflict();
+        return true;
+      }
+      if (contextMenuState.visible) {
+        setContextMenuState((s) => ({ ...s, visible: false }));
+        return true;
+      }
+      if (panelBrowser) {
+        setPanelBrowser(null);
+        return true;
+      }
+      if (activeModal) {
+        setActiveModal(null);
+        return true;
+      }
+      // Selection mode is a layer of its own: back leaves it before it leaves
+      // the folder.
+      if (currentActiveTab.selectedIds.length > 0) {
+        clearActiveSelection();
+        return true;
+      }
+      const tab = activePanel === 'left' ? leftTab : rightTab;
+      const drive = activePanel === 'left' ? leftDrive : rightDrive;
+      if (tab && drive && !samePath(tab.currentPath, drive.root)) {
+        if (activePanel === 'left') handleLeftGoParent();
+        else handleRightGoParent();
+        return true;
+      }
+      return false;
+    };
+    return () => {
+      delete w.omniHandleBack;
+    };
+  }, [
+    isAppLocked,
+    passwordRequest,
+    settlePassword,
+    transferQueue.freeSpacePrompt,
+    transferQueue.conflictPrompt,
+    transferQueue.dismissFreeSpacePrompt,
+    transferQueue.handleAbortConflict,
+    fileOperations.extractConflict,
+    fileOperations.handleAbortExtractConflict,
+    contextMenuState.visible,
+    panelBrowser,
+    activeModal,
+    activePanel,
+    currentActiveTab,
+    clearActiveSelection,
+    leftTab,
+    rightTab,
+    leftDrive,
+    rightDrive,
+    setActiveModal,
+    handleLeftGoParent,
+    handleRightGoParent,
+  ]);
+
   return (
     <div
       className="nc-app-shell flex flex-col overflow-hidden font-mono select-none relative"
       data-device-layout={
-        deviceLayout.foldColumns
-          ? 'fold-columns'
-          : deviceLayout.foldRows
-            ? 'fold-rows'
-            : autoSingle
-              ? 'compact'
-              : 'wide'
+        mobile ? 'compact' : deviceLayout.foldColumns ? 'fold-columns' : deviceLayout.foldRows ? 'fold-rows' : 'wide'
       }
       style={{
         backgroundColor: currentTheme.bgApp,
@@ -478,17 +627,44 @@ export default function App() {
         setLauncherOnly={setLauncherOnly}
         stackedPanels={stackedPanels}
         singlePane={singlePane}
-        compact={autoSingle}
+        compact={mobile}
       />
 
-      {autoSingle && (
-        <MobilePaneSwitcher
+      {mobile && (
+        <MobileShell
+          ref={mobileShellRef}
           theme={currentTheme}
           lang={lang}
+          drives={drives}
+          currentDrive={currentActiveDrive}
+          currentTab={currentActiveTab}
+          selectedCount={currentActiveTab.selectedIds.length}
+          selectedBytes={activeSelectedBytes}
           activePanel={activePanel}
-          setActivePanel={setActivePanel}
-          leftTab={leftTab}
-          rightTab={rightTab}
+          singlePane={singlePane}
+          dualCapable={dualCapable}
+          sortField={currentActiveTab.sortField}
+          sortDirection={currentActiveTab.sortDirection}
+          onSwitchPanel={switchActivePanel}
+          onToggleSinglePane={toggleMobileSplit}
+          onSwapPanels={handleSwapPanels}
+          onSort={handleActiveSort}
+          onNavigate={(path) => handleNavigate(activePanel, path)}
+          onSelectDrive={(driveId) => void handleSelectDrive(activePanel, driveId)}
+          onRefresh={activePanel === 'left' ? handleLeftRefresh : handleRightRefresh}
+          onOpenModal={(modal) => {
+            setPanelBrowser(null);
+            setActiveModal(modal);
+          }}
+          onCopy={handleTriggerCopy}
+          onMove={handleTriggerMove}
+          onDelete={handleTriggerDelete}
+          canShareSelection={mobileShareSelection.length > 0}
+          onShareSelection={handleMobileShareSelection}
+          onSelectAll={handleSelectAll}
+          onClearSelection={clearActiveSelection}
+          onChangeViewMode={changeActiveViewMode}
+          onLockApp={lockApp}
         />
       )}
 
@@ -505,6 +681,7 @@ export default function App() {
         drives={drives}
         stacked={stackedPanels}
         single={singlePane}
+        compact={mobile}
         ratio={dualPaneRatio}
         dragging={isDraggingSplitter}
         onDragStart={() => setIsDraggingSplitter(true)}
@@ -525,6 +702,7 @@ export default function App() {
           dropItems: fileOperations.handleDropItems,
           dropNativeFiles: fileOperations.handleDropNativeFiles,
           openItem: handleOpenItem,
+          quickAction: handlePanelQuickAction,
         }}
         left={{
           panel: leftPanel,
@@ -573,7 +751,7 @@ export default function App() {
       />
 
       {/* 3. Collapsible Info & System Performance Drawer */}
-      {settings.showCollapsibleInfoDrawer && (
+      {settings.showCollapsibleInfoDrawer && !mobile && (
         <CollapsibleInfoDrawer
           lang={lang}
           theme={currentTheme}
@@ -600,7 +778,7 @@ export default function App() {
       )}
 
       {/* 4. MS-DOS & Admin Command Line Prompt Bar */}
-      {settings.showCommandLine && (
+      {settings.showCommandLine && !mobile && (
         <CommandLineBar
           lang={lang}
           theme={currentTheme}
@@ -616,7 +794,7 @@ export default function App() {
       )}
 
       {/* 5. Bottom F1..F10 Function Key Bar */}
-      {showFunctionBar && (
+      {settings.showFunctionBar && !mobile && (
         <FunctionKeyBar
           theme={currentTheme}
           lang={lang}
@@ -724,6 +902,7 @@ export default function App() {
         }}
         treeHandle={{
           visible: leftPanel.isTreeVisible,
+          hidden: mobile,
           onToggle: () => setLeftPanel((p) => ({ ...p, isTreeVisible: !p.isTreeVisible })),
           buttonRef: leftTreeTabRef,
         }}

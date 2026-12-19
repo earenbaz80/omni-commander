@@ -3,16 +3,17 @@ import { useEffect, useState } from 'react';
 /**
  * What the screen in front of the app can offer.
  *
- * A phone shows one pane; a foldable shows one pane while closed and two once
- * it opens. Chromium exposes the hinge as viewport segments: two horizontal
- * segments are side by side (vertical hinge) and two vertical segments are one
- * above the other (horizontal hinge). The CSS environment exposes the same
- * features, so the matchMedia probe agrees with the media queries in index.css.
+ * The touch shell covers phones, foldables and tablets. A phone and a folded
+ * foldable show one pane; an opened foldable or a tablet can show two.
+ * Chromium exposes the hinge as viewport segments: two horizontal segments are
+ * side by side (vertical hinge) and two vertical segments are one above the
+ * other (horizontal hinge). The CSS environment exposes the same features, so
+ * the matchMedia probe agrees with the media queries in index.css.
  */
 export interface DeviceLayout {
   width: number;
   height: number;
-  /** Too narrow (or a phone in landscape) for two comfortable panes. */
+  /** Uses the touch-first mobile shell (phones, foldables, tablets). */
   compact: boolean;
   touch: boolean;
   /** Two side-by-side viewport segments: a foldable opened like a book. */
@@ -37,9 +38,10 @@ function readDeviceLayout(): DeviceLayout {
   return {
     width,
     height,
-    // A phone in landscape is wide but short, so the height counts too when the
-    // pointer is touch. A small desktop window keeps the two panes it asked for.
-    compact: width < 640 || (touch && height < 480),
+    // A phone in landscape is wide but short, and an unfolded foldable or a
+    // tablet is wide and tall; both take the mobile shell when the pointer is
+    // touch. A desktop window keeps the layout it asked for.
+    compact: width < 640 || (touch && (height < 480 || width < 1360)),
     touch,
     foldColumns: mediaMatches('(horizontal-viewport-segments: 2)'),
     foldRows: mediaMatches('(vertical-viewport-segments: 2)'),
@@ -54,28 +56,29 @@ export function isCoarsePointer(): boolean {
 /**
  * Turns what the screen offers into the layout the app actually renders.
  *
- * A compact screen always shows one pane and ignores the saved split, because
- * the user cannot usefully place two panes on it. An opened foldable overrides
- * the saved direction with the hinge: a vertical hinge gives columns, a
- * horizontal one gives rows. On desktop the saved choice stands. The function
- * bar stays on a small desktop window with a mouse, but a compact touch screen
- * loses a row it cannot spare.
+ * Compact screens take the touch shell. A compact touch screen needs enough
+ * width and height to hold two panes; otherwise it ignores the saved split and
+ * shows one. An opened foldable overrides the saved direction with the hinge:
+ * a vertical hinge gives columns, a horizontal one gives rows. On desktop the
+ * saved choice stands.
  */
 export interface PaneLayoutSettings {
   splitLayout: 'horizontal' | 'vertical' | 'single';
-  showFunctionBar: boolean;
 }
 
 export interface PaneLayoutMode {
-  autoSingle: boolean;
+  mobile: boolean;
+  /** Touch shell wide and tall enough for two panes (unfolded foldable, tablet). */
+  dualCapable: boolean;
   stackedPanels: boolean;
   singlePane: boolean;
-  showFunctionBar: boolean;
 }
 
 export function resolvePaneLayout(layout: DeviceLayout, settings: PaneLayoutSettings): PaneLayoutMode {
-  const autoSingle = layout.compact;
-  const stackedPanels = autoSingle
+  const mobile = layout.compact;
+  const dualCapable = mobile && layout.touch && layout.width >= 768 && layout.height >= 480;
+  const forcedSingle = mobile && !dualCapable;
+  const stackedPanels = forcedSingle
     ? false
     : layout.foldRows
       ? true
@@ -83,10 +86,10 @@ export function resolvePaneLayout(layout: DeviceLayout, settings: PaneLayoutSett
         ? false
         : settings.splitLayout === 'vertical';
   return {
-    autoSingle,
+    mobile,
+    dualCapable,
     stackedPanels,
-    singlePane: autoSingle || settings.splitLayout === 'single',
-    showFunctionBar: settings.showFunctionBar && !(autoSingle && layout.touch),
+    singlePane: forcedSingle || settings.splitLayout === 'single',
   };
 }
 

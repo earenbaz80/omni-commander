@@ -1,8 +1,10 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { ThemeConfig } from '../services/themeManager';
 import { Drive, FileItem, LanguageCode, PanelState, PanelTab, SortField, UserSettings } from '../types';
 import { getTranslations } from '../i18n/translations';
 import { PanelView } from './PanelView';
+import { useClickSuppression, useTouchSwipe } from '../hooks/useTouchSwipe';
+import type { RowQuickAction } from './FileListRow';
 
 /** Everything one side of the split owns, minus the handlers both sides share. */
 export interface PaneBinding {
@@ -54,6 +56,7 @@ export interface PaneHandlers {
   dropItems: (draggedItems: FileItem[], targetPath: string, targetDriveId: string, operation: 'copy' | 'move') => void;
   dropNativeFiles?: (files: globalThis.FileList, targetPath: string, targetDriveId: string) => void;
   openItem: (item: FileItem) => void;
+  quickAction?: (side: 'left' | 'right', action: RowQuickAction, item: FileItem) => void;
 }
 
 export interface DualPaneViewProps {
@@ -72,6 +75,8 @@ export interface DualPaneViewProps {
    * mode: the pane the shortcuts act on is the pane that is shown.
    */
   single?: boolean;
+  /** Phone layout: panes go edge to edge and the inner chrome is minimized. */
+  compact?: boolean;
   /** Share of the split the left pane takes, along the axis they are arranged on. */
   ratio: number;
   dragging: boolean;
@@ -127,6 +132,7 @@ export const DualPaneView: React.FC<DualPaneViewProps> = ({
   drives,
   stacked,
   single = false,
+  compact = false,
   ratio,
   dragging,
   onDragStart,
@@ -135,37 +141,42 @@ export const DualPaneView: React.FC<DualPaneViewProps> = ({
   handlers,
 }) => {
   const t = getTranslations(lang);
-  const swipeStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
+  const clickGuard = useClickSuppression();
+  const swipeStartTimeRef = useRef(0);
+  const [swipeOffset, setSwipeOffset] = useState(0);
 
-  const handleSwipeStart = (e: React.TouchEvent) => {
-    if (e.touches.length !== 1) {
-      swipeStartRef.current = null;
-      return;
-    }
-    const target = e.target as Element | null;
-    // Inputs and horizontal scrollers (path bar, tab strip) own their drags.
-    if (target?.closest?.('input, textarea, select, [contenteditable="true"], [data-pane-swipe-ignore]')) {
-      swipeStartRef.current = null;
-      return;
-    }
-    const touch = e.touches[0];
-    swipeStartRef.current = { x: touch.clientX, y: touch.clientY, time: Date.now() };
-  };
-
-  const handleSwipeEnd = (e: React.TouchEvent) => {
-    const start = swipeStartRef.current;
-    swipeStartRef.current = null;
-    if (!start) return;
-    const touch = e.changedTouches && e.changedTouches.length ? e.changedTouches[0] : e.touches?.[0];
-    if (!touch) return;
-    const target = swipeTargetPane(
-      activePanel,
-      touch.clientX - start.x,
-      touch.clientY - start.y,
-      Date.now() - start.time,
-    );
-    if (target) setActivePanel(target);
-  };
+  const swipe = useTouchSwipe(
+    (dx, dy) => {
+      const target = swipeTargetPane(activePanel, dx, dy, Date.now() - swipeStartTimeRef.current);
+      if (!target) return;
+      setActivePanel(target);
+      // A swipe must not become a tap on the row underneath.
+      clickGuard.suppress(400);
+    },
+    {
+      // Inputs and horizontal scrollers (path bar, tab strip) own their drags.
+      canStart: (event) =>
+        !(event.target as Element | null)?.closest?.(
+          'input, textarea, select, [contenteditable="true"], [data-pane-swipe-ignore]',
+        ),
+      onStart: () => {
+        swipeStartTimeRef.current = Date.now();
+        clickGuard.clear();
+        setSwipeOffset(0);
+      },
+      onMove: (dx, dy) => {
+        if (Math.abs(dx) < 8 || Math.abs(dy) > Math.abs(dx) * 0.65) {
+          setSwipeOffset(0);
+          return;
+        }
+        // Only follow the finger when there is a pane in that direction.
+        const hasTarget = dx < 0 ? activePanel === 'left' : activePanel === 'right';
+        setSwipeOffset(hasTarget ? Math.max(-44, Math.min(44, dx * 0.32)) : 0);
+      },
+      onEnd: () => setSwipeOffset(0),
+      onCancel: () => setSwipeOffset(0),
+    },
+  );
 
   const renderPane = (
     side: 'left' | 'right',
@@ -177,6 +188,8 @@ export const DualPaneView: React.FC<DualPaneViewProps> = ({
       side={side}
       widthPercent={widthPercent}
       stacked={stackedLayout}
+      compact={compact}
+      compactDual={compact && !single}
       currentTheme={theme}
       themeForFileList={themeForFileList}
       lang={lang}
@@ -219,6 +232,7 @@ export const DualPaneView: React.FC<DualPaneViewProps> = ({
       onOpenItem={handlers.openItem}
       onContextMenu={binding.onContextMenu}
       onItemHover={binding.onItemHover}
+      onQuickAction={handlers.quickAction ? (action, item) => handlers.quickAction?.(side, action, item) : undefined}
       browserUrl={binding.browserUrl}
       onCloseBrowser={binding.onCloseBrowser}
     />
@@ -228,11 +242,17 @@ export const DualPaneView: React.FC<DualPaneViewProps> = ({
     return (
       <div
         id="dual-panel-container"
-        className="nc-dual-panes nc-pane-swipe flex-1 flex flex-col min-h-0 relative p-1 gap-1"
-        onTouchStart={handleSwipeStart}
-        onTouchEnd={handleSwipeEnd}
-        onTouchCancel={() => {
-          swipeStartRef.current = null;
+        className={`nc-dual-panes nc-pane-swipe flex-1 flex flex-col min-h-0 relative ${compact ? 'order-2 p-0 gap-0' : 'p-1 gap-1'}`}
+        {...swipe}
+        onClickCapture={(e) => {
+          if (!clickGuard.isSuppressed()) return;
+          clickGuard.clear();
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+        style={{
+          transform: swipeOffset ? `translateX(${swipeOffset}px)` : undefined,
+          transition: swipeOffset ? 'none' : 'transform 160ms ease-out',
         }}
       >
         {renderPane(activePanel, activePanel === 'left' ? left : right, 100, false)}
@@ -243,7 +263,7 @@ export const DualPaneView: React.FC<DualPaneViewProps> = ({
   return (
     <div
       id="dual-panel-container"
-      className={`nc-dual-panes flex-1 flex ${stacked ? 'flex-col' : 'flex-col md:flex-row'} min-h-0 relative p-1 gap-1`}
+      className={`nc-dual-panes flex-1 flex ${stacked ? 'flex-col' : 'flex-col md:flex-row'} min-h-0 relative ${compact ? 'order-2 p-0 gap-0' : 'p-1 gap-1'}`}
     >
       {renderPane('left', left, ratio)}
 
@@ -263,8 +283,8 @@ export const DualPaneView: React.FC<DualPaneViewProps> = ({
         data-dragging={dragging ? 'true' : 'false'}
         className={`${
           stacked
-            ? 'flex h-2.5 w-full hover:h-3.5 cursor-row-resize'
-            : 'hidden md:flex w-2.5 hover:w-3.5 cursor-col-resize'
+            ? `flex ${compact ? 'h-3' : 'h-2.5 hover:h-3.5'} w-full cursor-row-resize`
+            : `hidden md:flex ${compact ? 'w-3' : 'w-2.5 hover:w-3.5'} cursor-col-resize`
         } shrink-0 bg-black/40 hover:bg-amber-400/90 items-center justify-center transition-all group z-30 select-none rounded border border-white/10 hover:border-amber-300`}
         title={t.appResizerTitle}
       >

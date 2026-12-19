@@ -75,6 +75,15 @@ describe('useModalStack', () => {
     expect(result.current.activeModal).toBeNull();
   });
 
+  it('opens a transfer dialog for an explicit list such as a swiped row', () => {
+    const selection = selectionOf(file('a'));
+    const { result } = renderHook(() => useModalStack(selection.source));
+
+    act(() => result.current.openTransferModalFor('delete', [file('row')]));
+    expect(result.current.activeModal).toBe('delete');
+    expect(result.current.transferItems.map((item) => item.id)).toEqual(['row']);
+  });
+
   it('keeps the setter stable, so the panels do not restart on every render', () => {
     const selection = selectionOf(file('a'));
     const { result, rerender } = renderHook(() => useModalStack(selection.source));

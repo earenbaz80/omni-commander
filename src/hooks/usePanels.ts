@@ -616,8 +616,12 @@ export function usePanels(deps: PanelDeps) {
   const handleOpenItem = useCallback(
     async (item: FileItem) => {
       try {
-        const realRunnable = RUNNABLE_EXTENSIONS.includes(item.ext.toUpperCase()) && fsEngine.isRealFile(item);
-        const canOpenWith = currentPlatformInfo().capabilities.openWith;
+        const platform = currentPlatformInfo();
+        const realRunnable =
+          platform.platform !== 'android' &&
+          RUNNABLE_EXTENSIONS.includes(item.ext.toUpperCase()) &&
+          fsEngine.isRealFile(item);
+        const canOpenWith = platform.capabilities.openWith;
 
         if (item.isDirectory) {
           // One joiner for both kinds of folder. A level inside a mounted archive

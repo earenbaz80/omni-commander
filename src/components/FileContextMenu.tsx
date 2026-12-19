@@ -86,7 +86,9 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
 }) => {
   // Whether this host has an "Open with" at all is the adapter's answer: Linux
   // has none yet, and its server does not even register the routes.
-  const capabilities = usePlatformInfo().capabilities;
+  const platformInfo = usePlatformInfo();
+  const capabilities = platformInfo.capabilities;
+  const isAndroid = platformInfo.platform === 'android';
   const t = getTranslations(lang);
 
   if (!state.visible) return null;
@@ -134,6 +136,19 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
     if (!item) return;
     setSelectedFileForModal(item);
     setActiveModal(modal);
+  };
+
+  /** Hands files to Android's Share sheet and reports why when it cannot. */
+  const shareFiles = (targets: FileItem[]) => {
+    void (async () => {
+      try {
+        if (await fsEngine.shareFiles(targets, t.share)) return;
+        const reason = fsEngine.lastServerError;
+        alert(reason === 'NO_APP' ? t.shareNoApps : reason || t.shareMenuFailed);
+      } catch {
+        alert(t.shareMenuFailed);
+      }
+    })();
   };
 
   return (
@@ -205,6 +220,10 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
       onSplitFile={() => openTool('file_splitter')}
       onArchiveInfo={() => openTool('archive_info')}
       canOpenWith={capabilities.openWith && !!item && !item.isDirectory && fsEngine.isRealFile(item) && !isPhone}
+      openWithDirect={isAndroid}
+      onShareFiles={
+        isAndroid && item && !item.isDirectory && fsEngine.isRealFile(item) ? () => shareFiles([item]) : undefined
+      }
       canChecksum={!isPhone}
       canDownload={!!item && !fsEngine.isRealFile(item)}
       readOnly={readOnly}
@@ -228,8 +247,9 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
         // like a dead menu item.
         void (async () => {
           try {
-            if (await fsEngine.openWith(item)) return;
-            alert(fsEngine.lastServerError || t.openWithDialogFailed);
+            if (await fsEngine.openWith(item, t.openWith)) return;
+            const reason = fsEngine.lastServerError;
+            alert(reason === 'NO_APP' ? t.openWithNoApps : reason || t.openWithDialogFailed);
           } catch {
             // A request that never got an answer rejects instead of returning
             // false, and an unhandled rejection is just as silent as the dead

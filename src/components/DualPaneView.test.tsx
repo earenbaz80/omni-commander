@@ -169,6 +169,23 @@ describe('swipe between panes', () => {
     expect(setActivePanel).not.toHaveBeenCalled();
   });
 
+  it('swallows the click from a swipe but not a new tap', () => {
+    const setActivePanel = vi.fn();
+    const { container } = renderView({ single: true, activePanel: 'left', setActivePanel });
+    const area = container.querySelector('#dual-panel-container')!;
+
+    fireEvent.touchStart(area, { touches: [{ clientX: 300, clientY: 200 }] });
+    fireEvent.touchEnd(area, { changedTouches: [{ clientX: 180, clientY: 200 }] });
+    expect(setActivePanel).toHaveBeenCalledWith('right');
+    // The click synthesized at the end of the swipe is cancelled.
+    expect(fireEvent.click(area)).toBe(false);
+
+    // A new tap clears any leftover suppression, even before the timer expires.
+    fireEvent.touchStart(area, { touches: [{ clientX: 50, clientY: 50 }] });
+    fireEvent.touchEnd(area, { changedTouches: [{ clientX: 50, clientY: 50 }] });
+    expect(fireEvent.click(area)).toBe(true);
+  });
+
   it('classifies gestures through swipeTargetPane', () => {
     expect(swipeTargetPane('left', -80, 10)).toBe('right');
     expect(swipeTargetPane('right', 80, 10, 200)).toBe('left');

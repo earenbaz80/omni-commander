@@ -163,6 +163,15 @@ describe('FileList rows', () => {
     expect(onSelectIndex).not.toHaveBeenCalled();
   });
 
+  it('gives the touch check box a 44px target around the smaller mark', () => {
+    const { container } = renderList({ compact: true });
+    const check = row(container, 'notas.TXT')!.querySelector('.nc-row-check') as HTMLElement;
+
+    expect(check.className).toContain('w-11');
+    expect(check.className).toContain('h-11');
+    expect(check.querySelector('.nc-row-check-box')).toBeTruthy();
+  });
+
   it('walks to the parent entry unless the panel is already at the root', () => {
     const { container, rerender } = renderList();
     const parent = container.querySelector('[data-file-list] div')!;
@@ -249,5 +258,107 @@ describe('FileList drop', () => {
 
     expect(onDropNativeFiles).toHaveBeenCalledWith(files, 'C:\\datos', 'real_C');
     expect(onDropItems).not.toHaveBeenCalled();
+  });
+});
+
+describe('FileList touch', () => {
+  const list = (container: HTMLElement) => container.querySelector('[data-file-list]') as HTMLElement;
+
+  it('refreshes when a pull down from the top ends right after moving', () => {
+    const onRefresh = vi.fn();
+    const { container } = renderList({ compact: true, onRefresh });
+    const area = list(container);
+
+    fireEvent.touchStart(area, { touches: [{ clientX: 100, clientY: 100 }] });
+    fireEvent.touchMove(area, { touches: [{ clientX: 100, clientY: 240 }] });
+    fireEvent.touchEnd(area, { changedTouches: [{ clientX: 100, clientY: 240 }] });
+
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not arm a pull from a row check box', () => {
+    const onRefresh = vi.fn();
+    const { container } = renderList({ compact: true, onRefresh });
+    const check = container.querySelector('.nc-row-check') as HTMLElement;
+    const area = list(container);
+
+    fireEvent.touchStart(check, { touches: [{ clientX: 100, clientY: 100 }] });
+    fireEvent.touchMove(area, { touches: [{ clientX: 100, clientY: 240 }] });
+    fireEvent.touchEnd(area, { changedTouches: [{ clientX: 100, clientY: 240 }] });
+
+    expect(onRefresh).not.toHaveBeenCalled();
+  });
+
+  it('reveals quick actions when a row is swiped left and runs them for that row', () => {
+    const onQuickAction = vi.fn();
+    const { container } = renderList({ compact: true, onQuickAction });
+    const notes = row(container, 'notas.TXT')!;
+
+    fireEvent.touchStart(notes, { touches: [{ clientX: 320, clientY: 120 }] });
+    fireEvent.touchMove(notes, { touches: [{ clientX: 170, clientY: 124 }] });
+    expect(container.querySelector('[data-row-swipe-action="delete"]')).toBeTruthy();
+    fireEvent.touchEnd(notes, { changedTouches: [{ clientX: 170, clientY: 124 }] });
+
+    const deleteButton = container.querySelector('[data-row-swipe-action="delete"]') as HTMLElement;
+    expect(deleteButton).toBeTruthy();
+    // A new touch clears the swipe's click suppression, as in a real tap.
+    fireEvent.touchStart(deleteButton, { touches: [{ clientX: 380, clientY: 120 }] });
+    fireEvent.touchEnd(deleteButton, { changedTouches: [{ clientX: 380, clientY: 120 }] });
+    fireEvent.click(deleteButton);
+
+    expect(onQuickAction).toHaveBeenCalledWith('delete', items[0]);
+  });
+
+  it('opens once on a touch tap, without a second open from a double tap', () => {
+    const onOpenItem = vi.fn();
+    const { container } = renderList({ compact: true, onOpenItem });
+    const notes = row(container, 'notas.TXT')!;
+
+    fireEvent.click(notes);
+    fireEvent.doubleClick(notes);
+
+    expect(onOpenItem).toHaveBeenCalledTimes(1);
+    expect(onOpenItem).toHaveBeenCalledWith(items[0]);
+  });
+
+  it('toggles selection on a touch tap while a selection is active', () => {
+    const onOpenItem = vi.fn();
+    const onToggleSelect = vi.fn();
+    const { container } = renderList({
+      compact: true,
+      selectedIds: ['f2'],
+      onOpenItem,
+      onToggleSelect,
+    });
+    const notes = row(container, 'notas.TXT')!;
+
+    fireEvent.click(notes);
+
+    expect(onToggleSelect).toHaveBeenCalledWith('f1');
+    expect(onOpenItem).not.toHaveBeenCalled();
+  });
+
+  it('does not arm row swipes in a grid view', () => {
+    const onQuickAction = vi.fn();
+    const { container } = renderList({ compact: true, viewMode: 'brief', onQuickAction });
+    const cell = container.querySelector('[data-item-id="f1"]') as HTMLElement;
+
+    fireEvent.touchStart(cell, { touches: [{ clientX: 320, clientY: 120 }] });
+    fireEvent.touchMove(cell, { touches: [{ clientX: 170, clientY: 124 }] });
+
+    expect(container.querySelector('[data-row-swipe-action]')).toBeNull();
+    expect(onQuickAction).not.toHaveBeenCalled();
+  });
+
+  it('does not open quick actions on a mostly vertical drag', () => {
+    const onQuickAction = vi.fn();
+    const { container } = renderList({ compact: true, onQuickAction });
+    const notes = row(container, 'notas.TXT')!;
+
+    fireEvent.touchStart(notes, { touches: [{ clientX: 320, clientY: 120 }] });
+    fireEvent.touchMove(notes, { touches: [{ clientX: 300, clientY: 220 }] });
+    fireEvent.touchEnd(notes, { changedTouches: [{ clientX: 300, clientY: 220 }] });
+
+    expect(container.querySelector('[data-row-swipe-action]')).toBeNull();
   });
 });

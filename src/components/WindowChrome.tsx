@@ -127,109 +127,113 @@ export const WindowChrome: React.FC<WindowChromeProps> = ({
         </div>
       )}
 
-      {/* 1. Retro Pull-down Menu Bar */}
-      <HeaderMenuBar
-        theme={theme}
-        lang={lang}
-        showClock={settings.showClock}
-        clockPosition={settings.clockPosition}
-        hoverOpen={settings.menuBarHoverOpen}
-        crtEffectEnabled={settings.crtEffectEnabled}
-        onToggleCrt={() => setSettings((s) => ({ ...s, crtEffectEnabled: !s.crtEffectEnabled }))}
-        onOpenModal={(m) => {
-          if (m === 'viewer' || m === 'editor' || m === 'checksum' || m === 'properties') {
-            if (activeFocusedItem) setSelectedFileForModal(activeFocusedItem);
-          }
-          if (m === 'app_lock') {
-            lockApp();
-            return;
-          }
-          setActiveModal(m);
-        }}
-        onOpenBrowserInPanel={onOpenBrowserInPanel}
-        onRefresh={() => {
-          soundManager.playKeyTick();
-          setFsTick((t) => t + 1);
-        }}
-        onSelectAll={onSelectAll}
-        onInvertSelection={onInvertSelection}
-        onToggleQuickView={() => {
-          soundManager.playKeyTick();
-          const targetSet = activePanel === 'left' ? setRightPanel : setLeftPanel;
-          targetSet((p) => ({ ...p, isQuickView: !p.isQuickView }));
-        }}
-        onToggleTree={() => {
-          soundManager.playKeyTick();
-          const targetSet = activePanel === 'left' ? setLeftPanel : setRightPanel;
-          targetSet((p) => ({ ...p, isTreeVisible: !p.isTreeVisible }));
-        }}
-        onSwapPanels={onSwapPanels}
-        onNewTab={(side) => onNewTab(side)}
-        onChangeDrive={(side, dId) => onSelectDrive(side, dId)}
-        activePanel={activePanel}
-        isQuickView={inactivePanelState.isQuickView}
-        isTreeVisible={activePanelState.isTreeVisible}
-        onSetTheme={(themeId: ThemeId) => setSettings((s) => ({ ...s, theme: themeId }))}
-        onSetLang={(newLang: LanguageCode) => setSettings((s) => ({ ...s, language: newLang }))}
-        onResetDefaults={() => {
-          if (confirm(t.appResetConfirm)) {
-            fsEngine.resetToDefaults();
-          }
-        }}
-        onMinimizeWindow={() => {
-          const api = window.electronAPI;
-          if (api?.minimizeWindow) api.minimizeWindow();
-        }}
-        onMaximizeWindow={() => {
-          const api = window.electronAPI;
-          if (api?.maximizeWindow) api.maximizeWindow();
-        }}
-        onCloseWindow={() => {
-          const api = window.electronAPI;
-          if (api?.closeWindow) api.closeWindow();
-          else window.close();
-        }}
-      />
+      {!compact && (
+        <>
+          {/* 1. Retro Pull-down Menu Bar */}
+          <HeaderMenuBar
+            theme={theme}
+            lang={lang}
+            showClock={settings.showClock}
+            clockPosition={settings.clockPosition}
+            hoverOpen={settings.menuBarHoverOpen}
+            crtEffectEnabled={settings.crtEffectEnabled}
+            onToggleCrt={() => setSettings((s) => ({ ...s, crtEffectEnabled: !s.crtEffectEnabled }))}
+            onOpenModal={(m) => {
+              if (m === 'viewer' || m === 'editor' || m === 'checksum' || m === 'properties') {
+                if (activeFocusedItem) setSelectedFileForModal(activeFocusedItem);
+              }
+              if (m === 'app_lock') {
+                lockApp();
+                return;
+              }
+              setActiveModal(m);
+            }}
+            onOpenBrowserInPanel={onOpenBrowserInPanel}
+            onRefresh={() => {
+              soundManager.playKeyTick();
+              setFsTick((t) => t + 1);
+            }}
+            onSelectAll={onSelectAll}
+            onInvertSelection={onInvertSelection}
+            onToggleQuickView={() => {
+              soundManager.playKeyTick();
+              const targetSet = activePanel === 'left' ? setRightPanel : setLeftPanel;
+              targetSet((p) => ({ ...p, isQuickView: !p.isQuickView }));
+            }}
+            onToggleTree={() => {
+              soundManager.playKeyTick();
+              const targetSet = activePanel === 'left' ? setLeftPanel : setRightPanel;
+              targetSet((p) => ({ ...p, isTreeVisible: !p.isTreeVisible }));
+            }}
+            onSwapPanels={onSwapPanels}
+            onNewTab={(side) => onNewTab(side)}
+            onChangeDrive={(side, dId) => onSelectDrive(side, dId)}
+            activePanel={activePanel}
+            isQuickView={inactivePanelState.isQuickView}
+            isTreeVisible={activePanelState.isTreeVisible}
+            onSetTheme={(themeId: ThemeId) => setSettings((s) => ({ ...s, theme: themeId }))}
+            onSetLang={(newLang: LanguageCode) => setSettings((s) => ({ ...s, language: newLang }))}
+            onResetDefaults={() => {
+              if (confirm(t.appResetConfirm)) {
+                fsEngine.resetToDefaults();
+              }
+            }}
+            onMinimizeWindow={() => {
+              const api = window.electronAPI;
+              if (api?.minimizeWindow) api.minimizeWindow();
+            }}
+            onMaximizeWindow={() => {
+              const api = window.electronAPI;
+              if (api?.maximizeWindow) api.maximizeWindow();
+            }}
+            onCloseWindow={() => {
+              const api = window.electronAPI;
+              if (api?.closeWindow) api.closeWindow();
+              else window.close();
+            }}
+          />
 
-      <Toolbar
-        currentTheme={theme}
-        t={t}
-        showToolbar={settings.showToolbar}
-        toolbarItems={settings.toolbarItems}
-        activePanel={activePanel}
-        leftTab={leftTab}
-        rightTab={rightTab}
-        setLeftPanel={setLeftPanel}
-        setRightPanel={setRightPanel}
-        setFsTick={setFsTick}
-        activeFocusedItem={activeFocusedItem}
-        setSelectedFileForModal={setSelectedFileForModal}
-        setActiveModal={setActiveModal}
-        onCleanup={(target) => {
-          setCleanupTarget(target);
-          setActiveModal('cleanup');
-        }}
-        rightPanelShowsDiskUsage={rightPanel.panelView === 'diskUsage'}
-        onNavigate={onNavigate}
-        runLauncherOpenRequest={runLauncherOpenRequest}
-        launcherOnly={launcherOnly}
-        onLauncherDismiss={() => setLauncherOnly(false)}
-        panelStacked={stackedPanels}
-        panelSingle={singlePane}
-        compact={compact}
-        onTogglePanelLayout={() =>
-          setSettings((s) => ({
-            ...s,
-            // Three arrangements, one button: side by side, stacked, and the
-            // single pane, which returns to the historical columns.
-            splitLayout:
-              s.splitLayout === 'horizontal' ? 'vertical' : s.splitLayout === 'vertical' ? 'single' : 'horizontal',
-          }))
-        }
-        onToggleRightPanelDiskUsage={() =>
-          setRightPanel((p) => ({ ...p, panelView: p.panelView === 'diskUsage' ? 'files' : 'diskUsage' }))
-        }
-      />
+          <Toolbar
+            currentTheme={theme}
+            t={t}
+            showToolbar={settings.showToolbar}
+            toolbarItems={settings.toolbarItems}
+            activePanel={activePanel}
+            leftTab={leftTab}
+            rightTab={rightTab}
+            setLeftPanel={setLeftPanel}
+            setRightPanel={setRightPanel}
+            setFsTick={setFsTick}
+            activeFocusedItem={activeFocusedItem}
+            setSelectedFileForModal={setSelectedFileForModal}
+            setActiveModal={setActiveModal}
+            onCleanup={(target) => {
+              setCleanupTarget(target);
+              setActiveModal('cleanup');
+            }}
+            rightPanelShowsDiskUsage={rightPanel.panelView === 'diskUsage'}
+            onNavigate={onNavigate}
+            runLauncherOpenRequest={runLauncherOpenRequest}
+            launcherOnly={launcherOnly}
+            onLauncherDismiss={() => setLauncherOnly(false)}
+            panelStacked={stackedPanels}
+            panelSingle={singlePane}
+            compact={compact}
+            onTogglePanelLayout={() =>
+              setSettings((s) => ({
+                ...s,
+                // Three arrangements, one button: side by side, stacked, and the
+                // single pane, which returns to the historical columns.
+                splitLayout:
+                  s.splitLayout === 'horizontal' ? 'vertical' : s.splitLayout === 'vertical' ? 'single' : 'horizontal',
+              }))
+            }
+            onToggleRightPanelDiskUsage={() =>
+              setRightPanel((p) => ({ ...p, panelView: p.panelView === 'diskUsage' ? 'files' : 'diskUsage' }))
+            }
+          />
+        </>
+      )}
     </>
   );
 };

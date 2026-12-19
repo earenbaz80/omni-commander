@@ -60,6 +60,46 @@ export interface FileOperations {
 }
 
 /**
+ * Mirrors the task's pause and cancel flags onto the native ZIP job it drives.
+ *
+ * Extraction starts one native job per member, so the job id changes while the
+ * task stays the same. The pace is tracked per job: a new id gets the paused
+ * state again even when the flag itself did not change.
+ */
+function watchZipJob(signal: { paused: boolean; cancelled: boolean }, controller: AbortController, warning: string) {
+  let job = '';
+  let sentJob = '';
+  let sentPaused = false;
+
+  const sync = () => {
+    if (!job || signal.cancelled) return;
+    if (job === sentJob && signal.paused === sentPaused) return;
+    const changedJob = job !== sentJob;
+    sentJob = job;
+    sentPaused = signal.paused;
+    // A fresh job starts running, so only a pause has to be sent to it.
+    if (changedJob && !signal.paused) return;
+    void setServerExtractionPaused(job, sentPaused).catch((error) => log.warn(warning, error));
+  };
+
+  const timer = window.setInterval(() => {
+    if (signal.cancelled) {
+      controller.abort();
+      return;
+    }
+    sync();
+  }, 200);
+
+  return {
+    onJob: (id: string) => {
+      job = id;
+      sync();
+    },
+    stop: () => window.clearInterval(timer),
+  };
+}
+
+/**
  * The operations a dialog confirms or a drop starts: delete, rename, create,
  * compress, extract, send to and the folder password.
  *
@@ -226,19 +266,34 @@ export function useFileOperations({
     const items = getSelectedOrFocusedItems();
     if (items.length === 0) return;
     const totalBytes = items.reduce((acc, i) => acc + (i.isDirectory ? 0 : i.size), 0);
-    taskQueue.addTask(
+    let taskId = '';
+    taskId = taskQueue.addTask(
       'archive',
       t.appPacking.replace('{name}', archiveName),
       t.appItemsCount.replace('{n}', String(items.length)),
       totalBytes,
-      async () => {
-        await fsEngine.createArchive(
-          items,
-          archiveName,
-          currentActiveTab.driveId,
-          currentActiveTab.currentPath,
-          format,
-        );
+      async (onProgress, signal) => {
+        // The Android bridge reports bytes as the ZIP streams out; the watcher
+        // forwards pause/cancel to that job the same way extraction does.
+        const controller = new AbortController();
+        const pace = watchZipJob(signal, controller, 'Could not change the pace of the compression');
+        try {
+          await fsEngine.createArchive(
+            items,
+            archiveName,
+            currentActiveTab.driveId,
+            currentActiveTab.currentPath,
+            format,
+            {
+              onProgress,
+              onEntry: (entryPath) => taskQueue.updateTaskMeta(taskId, { currentFile: entryPath }),
+              onJob: pace.onJob,
+              signal: controller.signal,
+            },
+          );
+        } finally {
+          pace.stop();
+        }
       },
     );
     setActiveModal(null);
@@ -271,19 +326,7 @@ export function useFileOperations({
         // what keeps the same stream alive instead of restarting the member.
         const controller = new AbortController();
         extractAbortRef.current = controller;
-        let job = '';
-        let pausedSent = false;
-        const watcher = setInterval(() => {
-          if (signal.cancelled) {
-            controller.abort();
-            return;
-          }
-          if (!job || signal.paused === pausedSent) return;
-          pausedSent = signal.paused;
-          void setServerExtractionPaused(job, pausedSent).catch((error) =>
-            log.warn('Could not change the pace of the extraction', error),
-          );
-        }, 200);
+        const pace = watchZipJob(signal, controller, 'Could not change the pace of the extraction');
         // A member whose name is taken parks here until the prompt is answered.
         // Cancelling the task aborts the controller, which settles the same way
         // the prompt's own Cancel does instead of leaving the promise pending.
@@ -319,14 +362,12 @@ export function useFileOperations({
           await fsEngine.extractArchive(source, target.driveId, target.path, undefined, {
             onProgress,
             onEntry: (entryPath) => taskQueue.updateTaskMeta(taskId, { currentFile: entryPath }),
-            onJob: (id) => {
-              job = id;
-            },
+            onJob: pace.onJob,
             onConflict: askConflict,
             signal: controller.signal,
           });
         } finally {
-          clearInterval(watcher);
+          pace.stop();
           if (extractAbortRef.current === controller) extractAbortRef.current = null;
           // A run that ended for another reason must not leave its question up.
           setExtractConflict((current) => (current && current.jobId === taskId ? null : current));

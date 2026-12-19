@@ -15,6 +15,7 @@ import { ThemeConfig } from '../services/themeManager';
 import { soundManager } from '../services/soundEffects';
 import { appendPath, isPathAtOrInside, samePath } from '../services/platform';
 import { getTranslations } from '../i18n/translations';
+import { isHorizontalSwipe, useTouchSwipe } from '../hooks/useTouchSwipe';
 
 interface PathBarProps {
   theme: ThemeConfig;
@@ -36,6 +37,8 @@ interface PathBarProps {
   isActive: boolean;
   isTreeVisible?: boolean;
   onToggleTree?: () => void;
+  /** Phone layout: only back/up/path/refresh, with finger-sized buttons. */
+  compact?: boolean;
 }
 
 export const PathBar: React.FC<PathBarProps> = ({
@@ -55,6 +58,7 @@ export const PathBar: React.FC<PathBarProps> = ({
   isActive,
   isTreeVisible,
   onToggleTree,
+  compact = false,
 }) => {
   const t = getTranslations(lang);
   const [isEditing, setIsEditing] = useState(false);
@@ -163,6 +167,105 @@ export const PathBar: React.FC<PathBarProps> = ({
     segments.push({ name: segment[0], end: segment.index + segment[0].length });
   }
   const rootPrefix = driveRoot ? (driveRoot.endsWith(separator) ? driveRoot : `${driveRoot}${separator}`) : '';
+
+  // Swiping the path bar walks the panel history: right is back, left is forward.
+  const compactSwipe = useTouchSwipe(
+    (dx, dy) => {
+      if (!isHorizontalSwipe(dx, dy)) return;
+      if (dx > 0 && canGoBack) {
+        soundManager.playKeyTick();
+        onGoBack();
+      } else if (dx < 0 && canGoForward) {
+        soundManager.playKeyTick();
+        onGoForward();
+      }
+    },
+    { canStart: (event) => !(event.target as Element | null)?.closest?.('input') },
+  );
+
+  if (compact) {
+    const btnClass =
+      'w-11 h-11 shrink-0 flex items-center justify-center rounded border border-white/15 bg-black/25 hover:bg-black/40 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed text-white';
+    return (
+      <div
+        data-pane-swipe-ignore
+        className="flex items-center gap-1 px-1 py-1 border-b shrink-0 font-mono select-none w-full min-w-0"
+        {...compactSwipe}
+        style={{
+          backgroundColor: isActive ? theme.bgPanel : theme.bgPanelInactive,
+          borderColor: theme.borderPanel,
+          color: theme.itemText,
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            soundManager.playKeyTick();
+            onGoBack();
+          }}
+          disabled={!canGoBack}
+          title={t.navBack}
+          aria-label={t.navBack}
+          className={btnClass}
+        >
+          <ChevronLeft className="w-5 h-5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            soundManager.playDiskAccess();
+            onGoParent();
+          }}
+          disabled={atRoot}
+          title={t.navUp}
+          aria-label={t.navUp}
+          className={btnClass}
+        >
+          <ArrowUp className="w-5 h-5" />
+        </button>
+        <div className="flex-1 min-w-0 h-11 flex items-center bg-black/35 border border-white/20 rounded px-2">
+          {isEditing ? (
+            <form onSubmit={handleEditSubmit} className="w-full">
+              <input
+                ref={inputRef}
+                type="text"
+                data-path-input
+                value={editValue}
+                onChange={(e) => setEditValue(e.target.value)}
+                onBlur={() => setIsEditing(false)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setIsEditing(false);
+                }}
+                className="w-full bg-transparent border-none outline-none text-white font-mono text-sm"
+              />
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setIsEditing(true)}
+              title={t.pathEditHint}
+              data-path-bar
+              className="w-full min-w-0 truncate text-left text-xs cursor-text py-2"
+            >
+              {currentPath || '/'}
+            </button>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            soundManager.playKeyTick();
+            onRefresh();
+          }}
+          title={t.refresh}
+          aria-label={t.refresh}
+          className={btnClass}
+        >
+          <RefreshCw className="w-5 h-5" />
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div

@@ -90,6 +90,21 @@ describe('useDeviceLayout', () => {
     expect(result.current.compact).toBe(true);
   });
 
+  it('uses the phone shell on a foldable unfolded in landscape', () => {
+    setViewport(816, 581);
+    fireMediaChange(COARSE, true);
+    const { result } = renderHook(() => useDeviceLayout());
+    expect(result.current.compact).toBe(true);
+    expect(result.current.touch).toBe(true);
+  });
+
+  it('uses the mobile shell on a tablet touch screen', () => {
+    setViewport(1280, 800);
+    fireMediaChange(COARSE, true);
+    const { result } = renderHook(() => useDeviceLayout());
+    expect(result.current.compact).toBe(true);
+  });
+
   it('does not treat a short desktop window with a mouse as a phone', () => {
     setViewport(1200, 400);
     const { result } = renderHook(() => useDeviceLayout());
@@ -172,27 +187,41 @@ describe('resolvePaneLayout', () => {
     foldColumns: false,
     foldRows: false,
   };
-  const settings = { splitLayout: 'horizontal' as const, showFunctionBar: true };
+  const settings = { splitLayout: 'horizontal' as const };
 
-  it('shows a single pane and hides the function bar on a compact touch screen', () => {
+  it('shows a single pane in the mobile shell on a compact touch phone', () => {
     const mode = resolvePaneLayout({ ...base, width: 390, compact: true, touch: true }, settings);
     expect(mode).toEqual({
-      autoSingle: true,
+      mobile: true,
+      dualCapable: false,
       stackedPanels: false,
       singlePane: true,
-      showFunctionBar: false,
     });
   });
 
-  it('keeps the function bar on a compact window with a mouse', () => {
-    const mode = resolvePaneLayout({ ...base, compact: true, touch: false }, settings);
+  it('allows two panes on a foldable or tablet touch screen', () => {
+    const mode = resolvePaneLayout({ ...base, width: 816, height: 581, compact: true, touch: true }, settings);
+    expect(mode.mobile).toBe(true);
+    expect(mode.dualCapable).toBe(true);
+    expect(mode.singlePane).toBe(false);
+    expect(mode.stackedPanels).toBe(false);
+  });
+
+  it('keeps one pane on a phone in landscape even when it is wide', () => {
+    const mode = resolvePaneLayout({ ...base, width: 844, height: 390, compact: true, touch: true }, settings);
+    expect(mode.dualCapable).toBe(false);
     expect(mode.singlePane).toBe(true);
-    expect(mode.showFunctionBar).toBe(true);
+  });
+
+  it('keeps one pane on a narrow window with a mouse', () => {
+    const mode = resolvePaneLayout({ ...base, compact: true, touch: false }, settings);
+    expect(mode.mobile).toBe(true);
+    expect(mode.dualCapable).toBe(false);
+    expect(mode.singlePane).toBe(true);
   });
 
   it('forces columns across a vertical hinge even when the saved layout is stacked', () => {
     const mode = resolvePaneLayout({ ...base, foldColumns: true }, { ...settings, splitLayout: 'vertical' });
-    expect(mode.autoSingle).toBe(false);
     expect(mode.stackedPanels).toBe(false);
     expect(mode.singlePane).toBe(false);
   });
@@ -212,9 +241,5 @@ describe('resolvePaneLayout', () => {
     expect(resolvePaneLayout(base, { ...settings, splitLayout: 'vertical' }).stackedPanels).toBe(true);
     expect(resolvePaneLayout(base, { ...settings, splitLayout: 'single' }).singlePane).toBe(true);
     expect(resolvePaneLayout(base, settings)).toMatchObject({ singlePane: false, stackedPanels: false });
-  });
-
-  it('respects the function bar setting when it is switched off', () => {
-    expect(resolvePaneLayout(base, { ...settings, showFunctionBar: false }).showFunctionBar).toBe(false);
   });
 });
