@@ -177,6 +177,7 @@ export const PathBar: React.FC<PathBarProps> = ({
       {/* Horizontal gesture scroller: shrinks with the panel and scrolls its content */}
       <div
         ref={scrollRef}
+        data-pane-swipe-ignore
         className="flex-1 min-w-0 overflow-x-auto no-scrollbar scrollbar-hidden overscroll-x-contain"
       >
         <div className="flex min-w-max items-center gap-[var(--space-2)] px-[var(--space-2)] py-[var(--space-1)]">

@@ -33,6 +33,7 @@ export const PanelTabs: React.FC<PanelTabsProps> = ({
 
   return (
     <div
+      data-pane-swipe-ignore
       className="flex items-center gap-[var(--space-1)] px-[var(--space-1)] pt-1 overflow-x-auto no-scrollbar select-none border-b shrink-0 text-xs font-mono"
       style={{
         backgroundColor: isActive ? theme.bgPanel : theme.bgPanelInactive,

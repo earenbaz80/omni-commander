@@ -1,6 +1,7 @@
 import { fireEvent, render } from '@testing-library/react';
+import type { Dispatch, SetStateAction } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DualPaneView, type PaneBinding, type PaneHandlers } from './DualPaneView';
+import { DualPaneView, swipeTargetPane, type PaneBinding, type PaneHandlers } from './DualPaneView';
 import type { Drive, PanelState, PanelTab } from '../types';
 import type { ThemeConfig } from '../services/themeManager';
 
@@ -55,7 +56,15 @@ const makeHandlers = (): PaneHandlers => ({
 });
 
 const renderView = (
-  options: { handlers?: PaneHandlers; stacked?: boolean; ratio?: number; onDragStart?: () => void } = {},
+  options: {
+    handlers?: PaneHandlers;
+    stacked?: boolean;
+    ratio?: number;
+    onDragStart?: () => void;
+    single?: boolean;
+    activePanel?: 'left' | 'right';
+    setActivePanel?: Dispatch<SetStateAction<'left' | 'right'>>;
+  } = {},
 ) =>
   render(
     <DualPaneView
@@ -63,8 +72,9 @@ const renderView = (
       themeForFileList={theme}
       lang="es"
       settings={{} as never}
-      activePanel="left"
-      setActivePanel={vi.fn()}
+      single={options.single ?? false}
+      activePanel={options.activePanel ?? 'left'}
+      setActivePanel={options.setActivePanel ?? vi.fn()}
       quickSearchQuery=""
       drives={[drive]}
       stacked={options.stacked ?? false}
@@ -115,5 +125,55 @@ describe('DualPaneView', () => {
 
     expect(onDragStart).toHaveBeenCalledTimes(1);
     expect(divider.getAttribute('aria-orientation')).toBe('horizontal');
+  });
+});
+
+describe('swipe between panes', () => {
+  const swipe = (dx: number, dy = 0) => {
+    const setActivePanel = vi.fn();
+    const { container } = renderView({ single: true, activePanel: 'left', setActivePanel });
+    const area = container.querySelector('#dual-panel-container')!;
+    fireEvent.touchStart(area, { touches: [{ clientX: 300, clientY: 200 }] });
+    fireEvent.touchEnd(area, { changedTouches: [{ clientX: 300 + dx, clientY: 200 + dy }] });
+    return setActivePanel;
+  };
+
+  it('reveals the right pane when the finger swipes left', () => {
+    expect(swipe(-120)).toHaveBeenCalledWith('right');
+  });
+
+  it('reveals the left pane when the finger swipes right from the right pane', () => {
+    const setActivePanel = vi.fn();
+    renderView({ single: true, activePanel: 'right', setActivePanel });
+    const area = document.querySelector('#dual-panel-container')!;
+    fireEvent.touchStart(area, { touches: [{ clientX: 100, clientY: 200 }] });
+    fireEvent.touchEnd(area, { changedTouches: [{ clientX: 220, clientY: 205 }] });
+    expect(setActivePanel).toHaveBeenCalledWith('left');
+  });
+
+  it('leaves short drags, vertical drags and swipes with no pane beyond untouched', () => {
+    expect(swipe(-30)).not.toHaveBeenCalled();
+    expect(swipe(-120, 200)).not.toHaveBeenCalled();
+    expect(swipe(120)).not.toHaveBeenCalled();
+  });
+
+  it('ignores a swipe that starts on an input or a horizontal scroller', () => {
+    const setActivePanel = vi.fn();
+    const { container } = renderView({ single: true, activePanel: 'left', setActivePanel });
+    const area = container.querySelector('#dual-panel-container')!;
+    const ignored = document.createElement('div');
+    ignored.setAttribute('data-pane-swipe-ignore', '');
+    area.appendChild(ignored);
+    fireEvent.touchStart(ignored, { touches: [{ clientX: 300, clientY: 200 }] });
+    fireEvent.touchEnd(ignored, { changedTouches: [{ clientX: 100, clientY: 200 }] });
+    expect(setActivePanel).not.toHaveBeenCalled();
+  });
+
+  it('classifies gestures through swipeTargetPane', () => {
+    expect(swipeTargetPane('left', -80, 10)).toBe('right');
+    expect(swipeTargetPane('right', 80, 10, 200)).toBe('left');
+    expect(swipeTargetPane('left', -120, 0, 900)).toBeNull();
+    expect(swipeTargetPane('right', -120, 0)).toBeNull();
+    expect(swipeTargetPane('left', 0, 120)).toBeNull();
   });
 });

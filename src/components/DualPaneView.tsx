@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { ThemeConfig } from '../services/themeManager';
 import { Drive, FileItem, LanguageCode, PanelState, PanelTab, SortField, UserSettings } from '../types';
 import { getTranslations } from '../i18n/translations';
@@ -81,6 +81,33 @@ export interface DualPaneViewProps {
   handlers: PaneHandlers;
 }
 
+/** Shortest horizontal swipe that counts as a pane change. */
+const SWIPE_MIN_DISTANCE = 60;
+/** A hold that became a long press is not a swipe; reject it by duration. */
+const SWIPE_MAX_DURATION_MS = 700;
+
+/**
+ * Which pane a horizontal swipe should reveal, or null when the gesture is not
+ * a pane swipe.
+ *
+ * The gesture only moves the carousel in the direction there is a pane to see:
+ * dragging the finger left reveals the right pane, dragging right reveals the
+ * left one. A mostly vertical drag, a short drag or a slow hold (long press) is
+ * left to the list underneath.
+ */
+export function swipeTargetPane(
+  activePanel: 'left' | 'right',
+  dx: number,
+  dy: number,
+  elapsedMs = 0,
+): 'left' | 'right' | null {
+  if (elapsedMs > SWIPE_MAX_DURATION_MS) return null;
+  if (Math.abs(dx) < SWIPE_MIN_DISTANCE) return null;
+  if (Math.abs(dy) > Math.abs(dx) * 0.65) return null;
+  if (dx < 0) return activePanel === 'left' ? 'right' : null;
+  return activePanel === 'right' ? 'left' : null;
+}
+
 /**
  * The dual-pane viewport: one pane per side and the divider between them.
  *
@@ -108,6 +135,37 @@ export const DualPaneView: React.FC<DualPaneViewProps> = ({
   handlers,
 }) => {
   const t = getTranslations(lang);
+  const swipeStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
+
+  const handleSwipeStart = (e: React.TouchEvent) => {
+    if (e.touches.length !== 1) {
+      swipeStartRef.current = null;
+      return;
+    }
+    const target = e.target as Element | null;
+    // Inputs and horizontal scrollers (path bar, tab strip) own their drags.
+    if (target?.closest?.('input, textarea, select, [contenteditable="true"], [data-pane-swipe-ignore]')) {
+      swipeStartRef.current = null;
+      return;
+    }
+    const touch = e.touches[0];
+    swipeStartRef.current = { x: touch.clientX, y: touch.clientY, time: Date.now() };
+  };
+
+  const handleSwipeEnd = (e: React.TouchEvent) => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (!start) return;
+    const touch = e.changedTouches && e.changedTouches.length ? e.changedTouches[0] : e.touches?.[0];
+    if (!touch) return;
+    const target = swipeTargetPane(
+      activePanel,
+      touch.clientX - start.x,
+      touch.clientY - start.y,
+      Date.now() - start.time,
+    );
+    if (target) setActivePanel(target);
+  };
 
   const renderPane = (
     side: 'left' | 'right',
@@ -168,7 +226,15 @@ export const DualPaneView: React.FC<DualPaneViewProps> = ({
 
   if (single) {
     return (
-      <div id="dual-panel-container" className="nc-dual-panes flex-1 flex flex-col min-h-0 relative p-1 gap-1">
+      <div
+        id="dual-panel-container"
+        className="nc-dual-panes nc-pane-swipe flex-1 flex flex-col min-h-0 relative p-1 gap-1"
+        onTouchStart={handleSwipeStart}
+        onTouchEnd={handleSwipeEnd}
+        onTouchCancel={() => {
+          swipeStartRef.current = null;
+        }}
+      >
         {renderPane(activePanel, activePanel === 'left' ? left : right, 100, false)}
       </div>
     );

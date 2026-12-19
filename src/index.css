@@ -197,6 +197,12 @@ body {
   --nc-touch-target: 1.75rem;
 }
 
+/* Single-pane mode on a phone: a horizontal swipe moves to the other pane,
+   while vertical scrolling stays with the browser. */
+.nc-pane-swipe {
+  touch-action: pan-y;
+}
+
 /* A phone scales the rem spacing down: the Windows zoom is 125%, which on a
    narrow screen wastes space on every padding and gap. */
 @media (max-width: 639px) {
