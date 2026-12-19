@@ -11,6 +11,7 @@ vi.mock('../services/fileSystem', () => ({
   fsEngine: {
     isRealFile: () => true,
     isSystemDrive: () => true,
+    getDrive: () => undefined,
     openWithPrograms: () => Promise.resolve([]),
     openWith: () => Promise.resolve(true),
     openWithProgram: () => Promise.resolve(true),

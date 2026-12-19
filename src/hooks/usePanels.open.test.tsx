@@ -38,6 +38,7 @@ vi.mock('../services/fileSystem', () => ({
     readFileBytes,
     getFiles: () => [],
     getDrive: () => undefined,
+    isSystemDrive: () => false,
     normalizePath: (path: string) => path,
     childAbsolutePath: (parent: string, name: string) => `${parent}\\${name}`,
   },
