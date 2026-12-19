@@ -378,14 +378,14 @@ export const HeaderMenuBar: React.FC<HeaderMenuBarProps> = ({
                   onClick={() => handleAction(() => onOpenModal('recycle_bin'))}
                   className="w-full text-left px-[var(--space-3)] py-[var(--space-1)] hover:bg-white/20 flex justify-between nc-danger-ink"
                 >
-                  <span>{t.recycleBin}</span> <span className="opacity-60">TR:</span>
+                  <span>{t.recycleBin}</span> <span className="opacity-60">{t.headerBadgeTrash}</span>
                 </button>
               )}
               <button
                 onClick={() => handleAction(() => onOpenModal('background_tasks'))}
                 className="w-full text-left px-[var(--space-3)] py-[var(--space-1)] hover:bg-white/20 flex justify-between text-cyan-300 font-bold"
               >
-                <span>{t.taskQueue}</span> <span className="opacity-60">Queue</span>
+                <span>{t.taskQueue}</span> <span className="opacity-60">{t.headerBadgeQueue}</span>
               </button>
               <div className="h-px bg-current opacity-20 my-1"></div>
               <button
@@ -398,19 +398,19 @@ export const HeaderMenuBar: React.FC<HeaderMenuBarProps> = ({
                 onClick={() => handleAction(() => onOpenModal('diff_compare'))}
                 className="w-full text-left px-[var(--space-3)] py-[var(--space-1)] hover:bg-white/20 flex justify-between"
               >
-                <span>{t.compareFiles}</span> <span className="opacity-60">Diff</span>
+                <span>{t.compareFiles}</span> <span className="opacity-60">{t.headerBadgeDiff}</span>
               </button>
               <button
                 onClick={() => handleAction(() => onOpenModal('sync_folders'))}
                 className="w-full text-left px-[var(--space-3)] py-[var(--space-1)] hover:bg-white/20 flex justify-between text-amber-300 font-bold"
               >
-                <span>{t.syncFolders}</span> <span className="opacity-60">Sync</span>
+                <span>{t.syncFolders}</span> <span className="opacity-60">{t.headerBadgeSync}</span>
               </button>
               <button
                 onClick={() => handleAction(() => onOpenModal('file_splitter'))}
                 className="w-full text-left px-[var(--space-3)] py-[var(--space-1)] hover:bg-white/20 flex justify-between text-cyan-300 font-bold"
               >
-                <span>{t.splitJoinFileMenu}</span> <span className="opacity-60">Split</span>
+                <span>{t.splitJoinFileMenu}</span> <span className="opacity-60">{t.headerBadgeSplit}</span>
               </button>
               <button
                 onClick={() => handleAction(() => onOpenModal('disk_usage'))}

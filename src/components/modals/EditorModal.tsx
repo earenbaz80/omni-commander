@@ -5,6 +5,7 @@ import { ThemeConfig } from '../../services/themeManager';
 import { getTranslations } from '../../i18n/translations';
 import { soundManager } from '../../services/soundEffects';
 import { useFileContent } from '../../hooks/useFileContent';
+import { fsEngine } from '../../services/fileSystem';
 
 import ModalShell from '../ModalShell';
 
@@ -12,7 +13,7 @@ interface EditorModalProps {
   theme: ThemeConfig;
   lang: LanguageCode;
   file: FileItem | null;
-  onSave: (fileId: string, content: string) => void;
+  onSave: (fileId: string, content: string) => void | Promise<void>;
   onClose: () => void;
 }
 
@@ -22,6 +23,7 @@ export const EditorModal: React.FC<EditorModalProps> = ({ theme, lang, file, onS
   const [showSearch, setShowSearch] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [replaceText, setReplaceText] = useState('');
+  const [saveError, setSaveError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // The text on screen starts as the bytes on disk. It used to start as
@@ -41,6 +43,7 @@ export const EditorModal: React.FC<EditorModalProps> = ({ theme, lang, file, onS
   const isDirty = draft !== null && ready !== null && draft !== ready.text;
 
   if (!file) return null;
+  const readOnly = fsEngine.getDrive(file.driveId)?.readOnly === true;
 
   /**
    * Why saving is refused right now, empty when it is allowed. A file that is
@@ -48,8 +51,9 @@ export const EditorModal: React.FC<EditorModalProps> = ({ theme, lang, file, onS
    * trip through a text buffer, and a file larger than the read cap would be
    * truncated by the write.
    */
-  const blockedReason =
-    state.status === 'loading'
+  const blockedReason = readOnly
+    ? t.driveReadOnly
+    : state.status === 'loading'
       ? t.contentLoading
       : state.status === 'error'
         ? t.contentLoadFailed
@@ -62,6 +66,7 @@ export const EditorModal: React.FC<EditorModalProps> = ({ theme, lang, file, onS
 
   const handleContentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setDraft(e.target.value);
+    setSaveError(null);
     updateCursor();
   };
 
@@ -76,14 +81,20 @@ export const EditorModal: React.FC<EditorModalProps> = ({ theme, lang, file, onS
     }
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     // Guarded here as well as on the button: Ctrl+S reaches this too, and an
     // unloaded buffer must never be written.
     if (!canSave) return;
-    soundManager.playSuccess();
-    onSave(file.id, content);
-    // Back to the file's own text: what was saved is the file now.
-    setDraft(null);
+    setSaveError(null);
+    try {
+      await onSave(file.id, content);
+      soundManager.playSuccess();
+      // Back to the file's own text: what was saved is the file now.
+      setDraft(null);
+    } catch (e) {
+      // Keep the draft so the user's edits are not lost, and say why it failed.
+      setSaveError(e instanceof Error ? e.message : String(e));
+    }
   };
 
   const handleReplaceAll = () => {
@@ -106,7 +117,7 @@ export const EditorModal: React.FC<EditorModalProps> = ({ theme, lang, file, onS
           <div className="flex items-center gap-[var(--space-2)] truncate">
             <Edit3 className="w-4 h-4" />
             <span className="truncate">
-              Editor: {file.path}\{file.name}.{file.ext} {isDirty && t.editorModified}
+              {t.editorModalTitle}: {file.path}\{file.name}.{file.ext} {isDirty && t.editorModified}
             </span>
           </div>
 
@@ -118,7 +129,7 @@ export const EditorModal: React.FC<EditorModalProps> = ({ theme, lang, file, onS
               <Search className="w-3.5 h-3.5" /> {t.editorSearchReplace}
             </button>
             <button
-              onClick={handleSave}
+              onClick={() => void handleSave()}
               disabled={!canSave}
               title={blockedReason || undefined}
               className="px-[var(--space-3)] py-[var(--space-1)] bg-emerald-600 hover:bg-emerald-500 disabled:bg-white/10 disabled:text-white/40 disabled:cursor-not-allowed text-white rounded text-xs flex items-center gap-[var(--space-1)] cursor-pointer font-bold"
@@ -141,6 +152,16 @@ export const EditorModal: React.FC<EditorModalProps> = ({ theme, lang, file, onS
                 {t.contentLoadRetry}
               </button>
             )}
+          </div>
+        )}
+
+        {saveError && (
+          <div
+            role="alert"
+            className="flex items-center gap-[var(--space-2)] px-[var(--space-3)] py-[var(--space-1)] nc-danger-surface-strong border-b nc-danger-edge nc-danger-ink text-[11px] shrink-0"
+          >
+            <AlertTriangle className="w-3.5 h-3.5" />
+            <span>{saveError}</span>
           </div>
         )}
 
@@ -197,7 +218,7 @@ export const EditorModal: React.FC<EditorModalProps> = ({ theme, lang, file, onS
             onKeyDown={(e) => {
               if ((e.ctrlKey || e.metaKey) && e.key === 's') {
                 e.preventDefault();
-                handleSave();
+                void handleSave();
               }
             }}
             spellCheck={false}

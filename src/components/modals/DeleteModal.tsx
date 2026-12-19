@@ -33,7 +33,9 @@ export const DeleteModal: React.FC<DeleteModalProps> = ({ theme, lang, items, on
         >
           <div className="flex items-center gap-[var(--space-2)]">
             <Trash2 className="w-4 h-4 nc-danger-ink" />
-            <span>{t.deleteTitle} (F8 / Supr)</span>
+            <span>
+              {t.deleteTitle} {t.deleteShortcutHint}
+            </span>
           </div>
           <button
             onClick={onClose}

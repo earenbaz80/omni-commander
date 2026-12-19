@@ -142,6 +142,38 @@ export function usePanels(deps: PanelDeps) {
       activeTabId: tempLeftActive.replace('left', 'right_swapped'),
     }));
   };
+  // When a phone disappears, a panel still sitting on its pseudo path would keep
+  // showing the last listing. Move those tabs to a drive that still exists.
+  useEffect(() => {
+    if (!drives.length) return;
+    const present = new Set(drives.map((drive) => drive.id));
+    const missingPhone = (panel: PanelState) =>
+      panel.tabs.some((tab) => tab.driveId.startsWith('mtp_') && !present.has(tab.driveId));
+    if (!missingPhone(leftPanel) && !missingPhone(rightPanel)) return;
+    const fallback = drives.find((drive) => drive.id.startsWith('real_')) || drives[0];
+    const reset = (panel: PanelState) => ({
+      ...panel,
+      tabs: panel.tabs.map((tab) =>
+        tab.driveId.startsWith('mtp_') && !present.has(tab.driveId)
+          ? {
+              ...tab,
+              driveId: fallback.id,
+              currentPath: fallback.root,
+              history: [fallback.root],
+              historyIndex: 0,
+              selectedIds: [],
+              focusedIndex: 0,
+              filterText: '',
+              archiveRoot: undefined,
+              virtualPath: undefined,
+            }
+          : tab,
+      ),
+    });
+    setLeftPanel(reset);
+    setRightPanel(reset);
+    void fsEngine.loadSystemDriveDirectory(fallback.id, fallback.root);
+  }, [drives, leftPanel, rightPanel]);
   // Auto-open the first real detected drive in each panel instead of showing a mount onboarding.
   useEffect(() => {
     if (!drives.length) return;

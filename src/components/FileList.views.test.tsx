@@ -163,12 +163,12 @@ describe('FileList grid views', () => {
   it('labels audio and video in the gallery, and shows the image label only as a fallback', () => {
     const { container } = renderList({ viewMode: 'gallery' });
 
-    expect(container.textContent).toContain('AUDIO TRACK');
-    expect(container.textContent).toContain('VIDEO CLIP');
+    expect(container.textContent).toContain('PISTA DE AUDIO');
+    expect(container.textContent).toContain('CLIP DE VIDEO');
 
     const image = container.querySelector('img[alt="foto"]') as HTMLImageElement;
     fireEvent.error(image);
-    expect(container.textContent).toContain('png IMAGE');
+    expect(container.textContent).toContain('png IMAGEN');
   });
 
   it('prints the kind of each entry in the type column', () => {

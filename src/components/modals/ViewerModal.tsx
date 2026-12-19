@@ -197,7 +197,7 @@ export const ViewerModal: React.FC<ViewerModalProps> = ({ theme, lang, file, onC
           <div className="flex items-center gap-[var(--space-2)] truncate">
             <Eye className="w-4 h-4" />
             <span className="truncate">
-              {t.viewerLabel} {file.path}\{file.name}.{file.ext} ({file.size.toLocaleString()} bytes)
+              {t.viewerLabel} {file.path}\{file.name}.{file.ext} ({file.size.toLocaleString()} {t.bytes})
             </span>
           </div>
 

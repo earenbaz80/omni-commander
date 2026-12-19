@@ -414,7 +414,7 @@ export const TreeNavigationPane: React.FC<TreeNavigationPaneProps> = ({
         }}
       >
         <span className="flex items-center gap-[var(--space-2)] font-extrabold uppercase tracking-wide">
-          <FolderTree className="w-3.5 h-3.5" /> Árbol de Carpetas
+          <FolderTree className="w-3.5 h-3.5" /> {t.treePanelTitle}
         </span>
         {onClose && (
           <button
@@ -529,13 +529,15 @@ export const TreeNavigationPane: React.FC<TreeNavigationPaneProps> = ({
           <div className="space-y-[var(--space-1)]">
             <div className="font-bold text-[10px] uppercase text-emerald-300 opacity-90 pb-1 border-b border-white/10 flex items-center justify-between px-[var(--space-1)]">
               <span className="flex items-center gap-[var(--space-1)]">
-                <FolderTree className="w-3 h-3" /> Archive: {baseName(archiveRoot)}
+                <FolderTree className="w-3 h-3" /> {t.treeArchiveLabel} {baseName(archiveRoot)}
                 <span className="text-[9px] bg-emerald-900/50 px-1 rounded border border-emerald-400/30">
                   {archiveRoot?.split('.').pop()?.toUpperCase()}
                 </span>
               </span>
               {virtualPath && (
-                <span className="text-[9px] opacity-60">{archiveLevels(virtualPath ?? '').length} level(s) deep</span>
+                <span className="text-[9px] opacity-60">
+                  {t.treeLevelsDeep.replace('{n}', String(archiveLevels(virtualPath ?? '').length))}
+                </span>
               )}
             </div>
             <div className="space-y-0.5 pt-0.5">
@@ -571,7 +573,7 @@ export const TreeNavigationPane: React.FC<TreeNavigationPaneProps> = ({
         <div className="space-y-[var(--space-1)]">
           <div className="font-bold text-[10px] uppercase text-cyan-300 opacity-90 pb-1 border-b border-white/10 flex items-center justify-between px-[var(--space-1)]">
             <span className="flex items-center gap-[var(--space-1)]">
-              <HardDrive className="w-3 h-3" /> Unidades de Disco
+              <HardDrive className="w-3 h-3" /> {t.treeDrivesTitle}
             </span>
             <span className="text-[9px] opacity-60 tabular-nums">({visibleDrives.length})</span>
           </div>

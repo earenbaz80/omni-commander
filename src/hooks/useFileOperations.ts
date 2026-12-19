@@ -175,7 +175,7 @@ export function useFileOperations({
       // destination would otherwise become the default and fail again.
       setSettings((prev) => ({ ...prev, sendToLastFolder: folderPath }));
     } else {
-      alert(fsEngine.lastServerError || 'No se pudo copiar el elemento');
+      alert(fsEngine.lastServerError || t.sendToFailed);
     }
   };
 
@@ -212,10 +212,14 @@ export function useFileOperations({
   };
 
   const handleApplyBatchRename = (renames: { id: string; newName: string }[]) => {
-    renames.forEach((r) => {
-      fsEngine.renameItem(r.id, r.newName);
-    });
-    setActiveModal(null);
+    try {
+      renames.forEach((r) => {
+        fsEngine.renameItem(r.id, r.newName);
+      });
+      setActiveModal(null);
+    } catch (e) {
+      alert(e instanceof Error ? e.message : String(e));
+    }
   };
 
   const handleCompressZip = async (archiveName: string, format: OpenableArchiveFormat) => {

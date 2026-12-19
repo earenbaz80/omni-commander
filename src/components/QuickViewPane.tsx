@@ -176,13 +176,13 @@ export const QuickViewPane: React.FC<QuickViewPaneProps> = ({ theme, lang, targe
             onClick={() => setViewTab('hex')}
             className={`px-[var(--space-1)].5 py-[var(--space-1)] rounded text-[10px] cursor-pointer ${viewTab === 'hex' ? 'bg-amber-400 text-black font-bold' : 'hover:bg-black/20'}`}
           >
-            Hex
+            {t.qvHex}
           </button>
           <button
             onClick={() => setViewTab('info')}
             className={`px-[var(--space-1)].5 py-[var(--space-1)] rounded text-[10px] cursor-pointer ${viewTab === 'info' ? 'bg-amber-400 text-black font-bold' : 'hover:bg-black/20'}`}
           >
-            Info
+            {t.qvInfo}
           </button>
           <button
             onClick={onClose}
@@ -274,7 +274,7 @@ export const QuickViewPane: React.FC<QuickViewPaneProps> = ({ theme, lang, targe
                 <span className="opacity-60">{t.pathLabel}</span> {targetItem.path}\{displayName}
               </div>
               <div>
-                <span className="opacity-60">{t.sizeLabel}</span> {targetItem.size.toLocaleString()} bytes
+                <span className="opacity-60">{t.sizeLabel}</span> {targetItem.size.toLocaleString()} {t.bytes}
               </div>
               <div>
                 <span className="opacity-60">{t.modifiedLabel}</span> {targetItem.modifiedAt}

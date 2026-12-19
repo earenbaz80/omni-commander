@@ -64,7 +64,7 @@ export const ChecksumModal: React.FC<ChecksumModalProps> = ({ theme, lang, file,
                 {file.name}.{file.ext}
               </span>
               <span className="opacity-60 text-[var(--fs-sm)]">
-                {file.size.toLocaleString()} bytes • {file.modifiedAt}
+                {file.size.toLocaleString()} {t.bytes} • {file.modifiedAt}
               </span>
             </div>
           </div>

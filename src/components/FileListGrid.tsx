@@ -282,7 +282,9 @@ export const FileListGrid: React.FC<FileListGridProps> = ({
                           style={{ background: theme.bgPanel, color: theme.mediaText }}
                         >
                           <FileTypeIcon kind="image" color={theme.mediaText} className="w-8 h-8" />
-                          <span className="text-[9px] font-bold mt-1 uppercase">{ext} IMAGE</span>
+                          <span className="text-[9px] font-bold mt-1 uppercase">
+                            {ext} {t.mediaImageLabel}
+                          </span>
                         </div>
                       }
                     />
@@ -292,7 +294,7 @@ export const FileListGrid: React.FC<FileListGridProps> = ({
                       style={{ background: theme.bgPanel, color: theme.mediaText }}
                     >
                       <FileTypeIcon kind="audio" color={theme.mediaText} className="w-8 h-8 animate-pulse" />
-                      <span className="text-[9px] font-bold mt-1 uppercase">AUDIO TRACK</span>
+                      <span className="text-[9px] font-bold mt-1 uppercase">{t.audioTrack}</span>
                     </div>
                   ) : isVideo ? (
                     <div
@@ -300,7 +302,7 @@ export const FileListGrid: React.FC<FileListGridProps> = ({
                       style={{ background: theme.bgPanel, color: theme.mediaText }}
                     >
                       <FileTypeIcon kind="video" color={theme.mediaText} className="w-8 h-8" />
-                      <span className="text-[9px] font-bold mt-1 uppercase">VIDEO CLIP</span>
+                      <span className="text-[9px] font-bold mt-1 uppercase">{t.videoClip}</span>
                     </div>
                   ) : (
                     <div className="w-full h-full flex items-center justify-center text-slate-400">

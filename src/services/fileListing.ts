@@ -70,7 +70,15 @@ export function createListingOps(deps: ListingDeps) {
         `${API_BASE}/api/list?driveId=${encodeURIComponent(driveId)}&path=${encodeURIComponent(path)}`,
         { timeoutMs: 10000, retries: 2 },
       );
-      if (!response.ok) return false;
+      if (!response.ok) {
+        // A phone that went away has no folder to show: drop its cached listing
+        // instead of leaving the last files on screen as if they were readable.
+        if (driveId.startsWith('mtp_')) {
+          state.files = state.files.filter((file) => file.driveId !== driveId);
+          saveToStorage();
+        }
+        return false;
+      }
       const serverItems = await response.json();
       if (!Array.isArray(serverItems)) return false;
 
@@ -102,6 +110,10 @@ export function createListingOps(deps: ListingDeps) {
       return true;
     } catch (e) {
       log.warn('Could not list system directory', path, e);
+      if (driveId.startsWith('mtp_')) {
+        state.files = state.files.filter((file) => file.driveId !== driveId);
+        saveToStorage();
+      }
       return false;
     }
   }

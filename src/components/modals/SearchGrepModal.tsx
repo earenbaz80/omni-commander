@@ -431,7 +431,7 @@ export const SearchGrepModal: React.FC<SearchGrepModalProps> = ({
                     </span>
                   </div>
                   <span className="opacity-60 text-[11px] tabular-nums">
-                    {file.size.toLocaleString()} bytes | {file.modifiedAt?.substring(0, 10)}
+                    {file.size.toLocaleString()} {t.bytes} | {file.modifiedAt?.substring(0, 10)}
                   </span>
                 </div>
 

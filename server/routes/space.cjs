@@ -65,10 +65,12 @@ function registerSpaceRoutes(app, deps) {
           // A phone source has a pseudo path the path guard refuses; the MTP
           // adapter validates it and the tree walker measures it the same way.
           let source;
+          let phoneSource = false;
           if (mtp && mtp.isMtpPath(value)) {
             source = mtp.canonicalPath(value);
             if (!source) throw new Error(`Unsafe path: ${String(value)}`);
             if (op === 'move') throw new Error('Moving from a phone is not supported; copy the items instead');
+            phoneSource = true;
           } else {
             source = assertSafePath(value);
           }
@@ -79,7 +81,9 @@ function registerSpaceRoutes(app, deps) {
           // Windows paths compare without case, and the same tree listed twice is
           // written twice, so it is charged twice but walked once.
           const key = windowsPaths ? source.toLowerCase() : source;
-          charges.push({ group, key });
+          // A phone copy is staged beside the destination and then copied again,
+          // so its peak use is twice its size.
+          charges.push({ group, key, multiplier: phoneSource ? 2 : 1 });
           if (!distinct.has(key)) distinct.set(key, source);
         }
       }
@@ -105,7 +109,7 @@ function registerSpaceRoutes(app, deps) {
 
       for (const charge of charges) {
         const bytes = bytesBySource.get(charge.key);
-        if (bytes !== undefined) charge.group.size += bytes;
+        if (bytes !== undefined) charge.group.size += bytes * charge.multiplier;
       }
 
       for (const group of volumes.values()) {

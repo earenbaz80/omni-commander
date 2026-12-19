@@ -62,11 +62,11 @@ export const KeybindingsTable: React.FC<KeybindingsTableProps> = ({
           <Search className="absolute left-[var(--space-2)] top-1/2 -translate-y-1/2 w-4 h-4 opacity-50" />
           <input
             type="text"
-            placeholder={t.keybindingsSearchPlaceholder || 'Buscar atajo...'}
+            placeholder={t.keybindingsSearchPlaceholder}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full px-[var(--space-2)] py-[var(--space-1)] pl-[var(--space-8)] bg-black/50 border border-white/20 rounded text-xs text-white font-mono outline-none focus:border-amber-400"
-            aria-label={t.keybindingsSearchAria || 'Buscar atajos'}
+            aria-label={t.keybindingsSearchAria}
           />
         </div>
         <select
@@ -74,7 +74,7 @@ export const KeybindingsTable: React.FC<KeybindingsTableProps> = ({
           onChange={(e) => setActiveCategory(e.target.value)}
           className="px-[var(--space-2)] py-[var(--space-1)] bg-black/50 border border-white/20 rounded text-xs text-amber-300 font-mono font-bold"
         >
-          <option value="all">{t.keybindingsAllCategories || 'Todas las categorías'}</option>
+          <option value="all">{t.keybindingsAllCategories}</option>
           {categories.map((cat) => (
             <option key={cat} value={cat}>
               {cat}
@@ -87,7 +87,7 @@ export const KeybindingsTable: React.FC<KeybindingsTableProps> = ({
             onChange={(e) => onFilterChange(e.target.value)}
             className="px-[var(--space-2)] py-[var(--space-1)] bg-black/50 border border-white/20 rounded text-xs text-amber-300 font-mono font-bold"
           >
-            <option value="all">{t.keybindingsAllPresets || 'Todos los presets'}</option>
+            <option value="all">{t.keybindingsAllPresets}</option>
             {presets.map((p) => (
               <option key={p} value={p}>
                 {p}
@@ -100,9 +100,7 @@ export const KeybindingsTable: React.FC<KeybindingsTableProps> = ({
       {/* Tabla de atajos */}
       <div className="flex-1 overflow-y-auto">
         {Object.keys(grouped).length === 0 ? (
-          <div className="p-[var(--space-4)] text-center opacity-50 text-[var(--fs-sm)]">
-            {t.keybindingsNoResults || 'No hay atajos que coincidan'}
-          </div>
+          <div className="p-[var(--space-4)] text-center opacity-50 text-[var(--fs-sm)]">{t.keybindingsNoResults}</div>
         ) : (
           Object.entries(grouped).map(([category, items]) => (
             <div key={category} className="mb-[var(--space-3)]">

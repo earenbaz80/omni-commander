@@ -280,26 +280,24 @@ function createFileOps(deps = {}) {
     }
   }
 
-  /** True when the destination already holds the same bytes, on the same date. */
-  async function sameFileContent(src, dest) {
-    try {
-      const [source, target] = await Promise.all([fs.promises.stat(src), fs.promises.stat(dest)]);
-      return (
-        !source.isDirectory() &&
-        !target.isDirectory() &&
-        source.size === target.size &&
-        source.mtimeMs === target.mtimeMs
-      );
-    } catch {
-      return false;
-    }
+  /** Same size and date on both sides, using the phone metadata when the source is MTP. */
+  async function sameFileContent(src, dest, sourceFact) {
+    const [source, target] = await Promise.all([sourceFact || conflictFact(src), conflictFact(dest)]);
+    return (
+      source.exists &&
+      target.exists &&
+      !source.isDirectory &&
+      !target.isDirectory &&
+      source.size === target.size &&
+      source.modifiedMs === target.modifiedMs
+    );
   }
 
   /** Records an entry the batch decided not to touch, with the bytes it saved. */
-  async function markSkipped(job, src, dest) {
+  async function markSkipped(job, src, dest, sourceFact) {
     try {
-      const stat = await fs.promises.lstat(src);
-      if (stat.isFile()) job.bytesSkipped += stat.size;
+      const source = sourceFact || (await conflictFact(src));
+      if (source.exists && !source.isDirectory) job.bytesSkipped += source.size;
     } catch {
       /* unreadable source is reported by the copy itself */
     }
@@ -337,19 +335,14 @@ function createFileOps(deps = {}) {
   // adapter instead of reading as zero.
   async function conflictFact(target) {
     if (mtp && mtp.isMtpPath(target)) {
-      try {
-        const fact = await mtp.statEntry(target);
-        if (!fact || !fact.exists) return { exists: false, isDirectory: false, size: 0, modifiedMs: 0 };
-        return {
-          exists: true,
-          isDirectory: fact.isDirectory === true,
-          size: Number(fact.size) || 0,
-          modifiedMs: Number(fact.modifiedMs) || 0,
-        };
-      } catch (error) {
-        jobLog('mtp-conflict-stat-failed', String(error?.message || error));
-        return { exists: false, isDirectory: false, size: 0, modifiedMs: 0 };
-      }
+      const fact = await mtp.statEntry(target);
+      if (!fact || !fact.exists) return { exists: false, isDirectory: false, size: 0, modifiedMs: 0 };
+      return {
+        exists: true,
+        isDirectory: fact.isDirectory === true,
+        size: Number(fact.size) || 0,
+        modifiedMs: Number(fact.modifiedMs) || 0,
+      };
     }
     const stat = await fs.promises.lstat(target).catch(() => null);
     if (!stat) return { exists: false, isDirectory: false, size: 0, modifiedMs: 0 };
@@ -415,7 +408,10 @@ function createFileOps(deps = {}) {
     // the same bytes on the same date, so this entry is work the earlier run got done.
     // Skipping it here is what keeps a repeat from copying it again and from asking a
     // collision the user already answered by letting that copy land.
-    if (job.resumeExisting && (await sameFileContent(src, dest))) return markSkipped(job, src, dest);
+    if (job.resumeExisting) {
+      const sourceFact = await conflictFact(src);
+      if (await sameFileContent(src, dest, sourceFact)) return markSkipped(job, src, dest, sourceFact);
+    }
     const policy = await effectiveCollision(job, src, dest);
     if (policy === 'skip') return markSkipped(job, src, dest);
     if (policy === 'cancel') {
@@ -426,13 +422,8 @@ function createFileOps(deps = {}) {
     if (policy === 'overwrite-if-different') {
       // Only replace when something actually changed; identical files are skipped
       // so an incremental re-copy does not rewrite everything.
-      try {
-        const s = await fs.promises.stat(src);
-        const d = await fs.promises.stat(dest);
-        if (s.size === d.size && s.mtimeMs === d.mtimeMs) return markSkipped(job, src, dest);
-      } catch {
-        /* fall through to overwrite */
-      }
+      const sourceFact = await conflictFact(src);
+      if (await sameFileContent(src, dest, sourceFact)) return markSkipped(job, src, dest, sourceFact);
       return dest;
     }
     if (policy === 'rename-old') {
@@ -621,7 +612,35 @@ function createFileOps(deps = {}) {
     await ensureDirectory(parent);
     const staging = await fs.promises.mkdtemp(pathApi.join(parent, '.omni-mtp-'));
     try {
-      const staged = await mtp.stageEntry(src, staging);
+      let staged = '';
+      for (;;) {
+        await waitWhilePaused(job);
+        const controller = new AbortController();
+        // The shell copy runs in one PowerShell process, so pausing or cancelling
+        // the job cannot stop it from inside. Killing the process and retrying
+        // after a pause is what keeps a stopped job from filling the staging
+        // folder with the rest of a phone video.
+        const stopWatch = setInterval(() => {
+          if (job.cancelled || job.paused) controller.abort();
+        }, 200);
+        try {
+          staged = await mtp.stageEntry(src, staging, { signal: controller.signal });
+          await waitWhilePaused(job);
+          break;
+        } catch (error) {
+          if (job.cancelled) throw new Error('__cancelled__');
+          if (controller.signal.aborted) {
+            // Paused: clear the partial staging entry and start this file again
+            // once the job is running.
+            await fs.promises.rm(staging, { recursive: true, force: true }).catch(() => {});
+            await fs.promises.mkdir(staging, { recursive: true });
+            continue;
+          }
+          throw error;
+        } finally {
+          clearInterval(stopWatch);
+        }
+      }
       await copyTree(staged, planned, job, true);
     } finally {
       await fs.promises.rm(staging, { recursive: true, force: true }).catch(() => {});
@@ -857,6 +876,7 @@ function createFileOps(deps = {}) {
     // Measure before copying so progress has a denominator. This runs inside the
     // job, not in the start request: a big tree would otherwise hold the HTTP
     // response for as long as the walk takes.
+    const hasMtpSource = !!(mtp && sources.some((source) => mtp.isMtpPath(source)));
     try {
       let bytes = 0;
       let files = 0;
@@ -870,6 +890,9 @@ function createFileOps(deps = {}) {
       jobLog('measured', job.id, `bytes=${bytes}`, `files=${files}`);
     } catch (err) {
       jobLog('measure-failed', job.id, err.message);
+      // A phone that dropped during the walk cannot copy either; continuing
+      // only repeated the same failure once per source after another long wait.
+      if (hasMtpSource) throw err;
       job.errors.push({ path: sources.join(', '), message: err.message });
     }
 
@@ -887,8 +910,12 @@ function createFileOps(deps = {}) {
         // refused copy.
         free = 0;
       }
-      if (free > 0 && job.totalBytes > free) {
-        const message = `Not enough space on the target: ${formatBytes(job.totalBytes)} needed, ${formatBytes(free)} free`;
+      // A phone copy is staged beside the destination first, so the bytes exist
+      // twice at the peak: staging plus the final copy. Checking only the final
+      // size let a large phone folder fill the disk at the very end.
+      const requiredBytes = hasMtpSource ? job.totalBytes * 2 : job.totalBytes;
+      if (free > 0 && requiredBytes > free) {
+        const message = `Not enough space on the target: ${formatBytes(requiredBytes)} needed, ${formatBytes(free)} free`;
         if (job.force) {
           // The user saw these same numbers and chose to proceed. The disk stays
           // the final authority: an ENOSPC still fails the job, but this guard

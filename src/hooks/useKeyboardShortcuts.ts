@@ -213,9 +213,11 @@ export function useKeyboardShortcuts(d: KeyboardShortcutDeps) {
         }
         return;
       }
+      const activeDrive = drives.find((drive) => drive.id === currentActiveTab.driveId);
+      const readOnlyDrive = activeDrive?.readOnly === true;
       if (e.key === 'F4') {
         e.preventDefault();
-        if (activeFocusedItem && !activeFocusedItem.isDirectory) {
+        if (activeFocusedItem && !activeFocusedItem.isDirectory && !readOnlyDrive) {
           soundManager.playKeyTick();
           setSelectedFileForModal(activeFocusedItem);
           setActiveModal('editor');
@@ -229,18 +231,19 @@ export function useKeyboardShortcuts(d: KeyboardShortcutDeps) {
       }
       if (e.key === 'F6') {
         e.preventDefault();
-        handleTriggerMove();
+        if (!readOnlyDrive) handleTriggerMove();
         return;
       }
       if (e.key === 'F7' && !e.altKey) {
         e.preventDefault();
+        if (readOnlyDrive) return;
         soundManager.playKeyTick();
         setActiveModal('mkdir');
         return;
       }
       if (e.key === 'F8' || e.key === 'Delete') {
         e.preventDefault();
-        handleTriggerDelete();
+        if (!readOnlyDrive) handleTriggerDelete();
         return;
       }
       if (e.key === 'F10') {
@@ -319,7 +322,7 @@ export function useKeyboardShortcuts(d: KeyboardShortcutDeps) {
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'x') {
         e.preventDefault();
-        handleClipboardCut();
+        if (!readOnlyDrive) handleClipboardCut();
         return;
       }
 
@@ -331,6 +334,7 @@ export function useKeyboardShortcuts(d: KeyboardShortcutDeps) {
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'm') {
         e.preventDefault();
+        if (readOnlyDrive) return;
         soundManager.playKeyTick();
         setActiveModal('batch_rename');
         return;
@@ -362,7 +366,7 @@ export function useKeyboardShortcuts(d: KeyboardShortcutDeps) {
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'h') {
         e.preventDefault();
-        if (activeFocusedItem) {
+        if (activeFocusedItem && !(activeFocusedItem.driveId || '').startsWith('mtp_')) {
           setSelectedFileForModal(activeFocusedItem);
           setActiveModal('checksum');
         }

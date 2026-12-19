@@ -31,7 +31,7 @@ export const FunctionBar: React.FC<FunctionBarProps> = ({ theme, lang, keys, cla
         color: theme.statusText,
       }}
       role="toolbar"
-      aria-label={t.functionBarAriaLabel || 'Barra de funciones'}
+      aria-label={t.functionBarAriaLabel}
     >
       {keys.map((fn) => (
         <button

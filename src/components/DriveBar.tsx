@@ -95,7 +95,7 @@ export const DriveBar: React.FC<DriveBarProps> = ({
                   soundManager.playDiskAccess();
                   onSelectDrive(drive.id);
                 }}
-                title={`${drive.letter} ${drive.name}${drive.fileSystem ? ` [${drive.fileSystem}]` : ''}${drive.driveKind ? ` (${drive.driveKind})` : ''} - ${offline ? 'not connected' : drive.type === 'mtp' ? 'phone, read-only' : `${formatBytesWithTerabytes(drive.freeBytes)} free`}`}
+                title={`${drive.letter} ${drive.name}${drive.fileSystem ? ` [${drive.fileSystem}]` : ''}${drive.driveKind ? ` (${drive.driveKind})` : ''} - ${offline ? tGlobal('driveNotConnected') : drive.type === 'mtp' ? tGlobal('drivePhoneReadOnly') : `${formatBytesWithTerabytes(drive.freeBytes)} ${tGlobal('freeLabel')}`}`}
                 className={`${offline ? 'opacity-60 border border-dashed border-white/30 ' : ''}px-[var(--space-2)] py-[var(--space-1)] text-xs font-bold transition-all rounded flex items-center gap-[var(--space-1)] shrink-0 cursor-pointer ${
                   isSelected
                     ? 'bg-amber-400 text-black shadow-inner font-extrabold ring-1 ring-amber-300'
@@ -119,7 +119,8 @@ export const DriveBar: React.FC<DriveBarProps> = ({
             />
           </div>
           <span className="tabular-nums font-bold">
-            {formatBytesWithTerabytes(currentDrive.freeBytes)} <span className="opacity-60 text-[10px]">free</span>
+            {formatBytesWithTerabytes(currentDrive.freeBytes)}{' '}
+            <span className="opacity-60 text-[10px]">{tGlobal('freeLabel')}</span>
           </span>
         </div>
       )}

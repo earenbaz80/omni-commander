@@ -364,8 +364,12 @@ function registerMapRoutes(app, deps) {
     };
     const failMedia = (status, error) => {
       cleanupStaging();
+      if (res.destroyed || req.destroyed) return;
       return res.status(status).json({ error });
     };
+    // Registered before the phone copy starts: a client that closes the player
+    // while the shell is still staging the file has already missed later events.
+    res.on('close', cleanupStaging);
     let resolved;
     try {
       if (deps.mtp && deps.mtp.isMtpPath(rawPath)) {
@@ -373,13 +377,16 @@ function registerMapRoutes(app, deps) {
         if (!canonical) throw new Error('invalid');
         stagingDir = await deps.mtp.tempDir('omni-mtp-media-');
         resolved = await deps.mtp.stageEntry(canonical, stagingDir);
+        if (res.destroyed || req.destroyed) {
+          cleanupStaging();
+          return;
+        }
       } else {
         resolved = assertSafePath(rawPath);
       }
     } catch {
       return failMedia(400, 'invalid-path');
     }
-    res.on('close', cleanupStaging);
     const type = MEDIA_TYPES.get(path.extname(resolved).slice(1).toUpperCase());
     if (!type) return failMedia(415, 'unsupported-media-type');
 

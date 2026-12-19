@@ -57,7 +57,9 @@ export const PropertiesModal: React.FC<PropertiesModalProps> = ({ theme, lang, f
 
   if (!file) return null;
 
+  const readOnly = fsEngine.getDrive(file?.driveId || '')?.readOnly === true;
   const handleToggle = (key: keyof FileItem['attributes']) => {
+    if (readOnly) return;
     soundManager.playKeyTick();
     const updated = { ...attributes, [key]: !attributes[key] };
     setAttributes(updated);
@@ -123,23 +125,51 @@ export const PropertiesModal: React.FC<PropertiesModalProps> = ({ theme, lang, f
           <div className="pt-2 border-t border-white/10">
             <span className="font-bold text-amber-300 block mb-[var(--space-2)]">{t.propAttributesNtfs}</span>
             <div className="grid grid-cols-2 gap-[var(--space-2)]">
-              <label className="flex items-center gap-[var(--space-2)] cursor-pointer">
-                <input type="checkbox" checked={attributes.readOnly} onChange={() => handleToggle('readOnly')} />
+              <label
+                className={`flex items-center gap-[var(--space-2)] ${readOnly ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+              >
+                <input
+                  type="checkbox"
+                  disabled={readOnly}
+                  checked={attributes.readOnly}
+                  onChange={() => handleToggle('readOnly')}
+                />
                 <span>{t.propReadOnly}</span>
               </label>
 
-              <label className="flex items-center gap-[var(--space-2)] cursor-pointer">
-                <input type="checkbox" checked={attributes.hidden} onChange={() => handleToggle('hidden')} />
+              <label
+                className={`flex items-center gap-[var(--space-2)] ${readOnly ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+              >
+                <input
+                  type="checkbox"
+                  disabled={readOnly}
+                  checked={attributes.hidden}
+                  onChange={() => handleToggle('hidden')}
+                />
                 <span>{t.propHidden}</span>
               </label>
 
-              <label className="flex items-center gap-[var(--space-2)] cursor-pointer">
-                <input type="checkbox" checked={attributes.archive} onChange={() => handleToggle('archive')} />
+              <label
+                className={`flex items-center gap-[var(--space-2)] ${readOnly ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+              >
+                <input
+                  type="checkbox"
+                  disabled={readOnly}
+                  checked={attributes.archive}
+                  onChange={() => handleToggle('archive')}
+                />
                 <span>{t.propArchive}</span>
               </label>
 
-              <label className="flex items-center gap-[var(--space-2)] cursor-pointer">
-                <input type="checkbox" checked={attributes.system} onChange={() => handleToggle('system')} />
+              <label
+                className={`flex items-center gap-[var(--space-2)] ${readOnly ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+              >
+                <input
+                  type="checkbox"
+                  disabled={readOnly}
+                  checked={attributes.system}
+                  onChange={() => handleToggle('system')}
+                />
                 <span>{t.propSystem}</span>
               </label>
             </div>

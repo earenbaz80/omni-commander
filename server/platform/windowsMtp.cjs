@@ -68,6 +68,51 @@ function Get-ItemSize($item) {
   return $size
 }
 
+function Measure-Items($folder, [int]$depth) {
+  $total = [int64]0
+  $count = 0
+  $folders = 0
+  if ($depth -gt 64) { throw 'Folder is too deep to measure' }
+  foreach ($item in @($folder.Items())) {
+    if ($item.IsFolder) {
+      $sub = Measure-Items $item.GetFolder ($depth + 1)
+      $total += [int64]$sub.bytes
+      $count += [int]$sub.files
+      $folders += 1 + [int]$sub.dirs
+    } else {
+      $total += (Get-ItemSize $item)
+      $count += 1
+    }
+  }
+  return @{ bytes = $total; files = $count; dirs = $folders }
+}
+
+# The shell preallocates a large file to its full size before writing the
+# bytes, so a matching length alone does not mean the copy is complete. The
+# writer keeps the file open while it works; an exclusive open only succeeds
+# after the shell has closed it.
+function Test-FileClosed([string]$path) {
+  try {
+    $stream = [System.IO.File]::Open($path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::None)
+    $stream.Close()
+    return $true
+  } catch {
+    return $false
+  }
+}
+
+function Test-TreeClosed([string]$dir) {
+  try {
+    foreach ($f in @(Get-ChildItem -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue)) {
+      if ($f.PSIsContainer) { continue }
+      if (-not (Test-FileClosed $f.FullName)) { return $false }
+    }
+    return $true
+  } catch {
+    return $false
+  }
+}
+
 function Open-Folder([string]$device, $parts) {
   $folder = $shell.NameSpace($device)
   if (-not $folder) { throw 'Device not available' }
@@ -156,24 +201,6 @@ switch ([string]$arg.action) {
     }
   }
   'measure' {
-    function Measure-Items($folder, [int]$depth) {
-      $total = [int64]0
-      $count = 0
-      if ($depth -gt 64) { return }
-      foreach ($item in @($folder.Items())) {
-        try {
-          if ($item.IsFolder) {
-            $sub = Measure-Items $item.GetFolder ($depth + 1)
-            $total += [int64]$sub.bytes
-            $count += [int]$sub.files
-          } else {
-            $total += (Get-ItemSize $item)
-            $count += 1
-          }
-        } catch {}
-      }
-      return @{ bytes = $total; files = $count }
-    }
     $root = Open-Folder ([string]$arg.device) $arg.parts
     $bytes = [int64]0
     $files = 0
@@ -205,6 +232,22 @@ switch ([string]$arg.action) {
       if ((Get-ItemName $item) -ieq [string]$arg.name) { $target = $item; break }
     }
     if (-not $target) { throw 'Item not found' }
+    # Record what the entry holds before starting the asynchronous shell copy.
+    # Waiting only for the size to stop changing can catch a pause mid-folder
+    # and report a partial copy as finished; the count and bytes give an exact
+    # finish line to reach.
+    $wantBytes = [int64]0
+    $wantFiles = 0
+          if ($target.IsFolder) {
+        $m = Measure-Items $target.GetFolder 0
+        $wantBytes = [int64]$m.bytes
+        $wantFiles = [int]$m.files
+        $wantDirs = [int]$m.dirs
+      } else {
+        $wantBytes = Get-ItemSize $target
+        $wantFiles = 1
+        $wantDirs = 0
+      }
     $dest = $shell.NameSpace([string]$arg.dest)
     if (-not $dest) { throw 'Destination not available' }
     $dest.CopyHere($target, 0x14)
@@ -213,32 +256,53 @@ switch ([string]$arg.action) {
     $lastSize = [int64]-1
     $stable = 0
     $ready = $false
+    $nextDeviceCheck = Get-Date
+    $missingChecks = 0
     while ((Get-Date) -lt $deadline) {
       Start-Sleep -Milliseconds 700
+      if ((Get-Date) -ge $nextDeviceCheck) {
+        $nextDeviceCheck = (Get-Date).AddSeconds(3)
+        $present = $false
+        try {
+          foreach ($d in @($shell.NameSpace(17).Items())) {
+            if ([string]$d.Path -eq [string]$arg.device) { $present = $true; break }
+          }
+        } catch {}
+        if ($present) {
+          $missingChecks = 0
+        } else {
+          $missingChecks += 1
+          if ($missingChecks -ge 2) { throw 'The phone was disconnected during the copy' }
+        }
+      }
       if ($target.IsFolder) {
         if (-not (Test-Path -LiteralPath $destFile)) { continue }
         $bytes = [int64]0
         $files = 0
+        $dirs = 0
         try {
           foreach ($f in @(Get-ChildItem -LiteralPath $destFile -Recurse -Force -ErrorAction SilentlyContinue)) {
-            if (-not $f.PSIsContainer) { $bytes += [int64]$f.Length; $files += 1 }
+            if ($f.PSIsContainer) { $dirs += 1 } else { $bytes += [int64]$f.Length; $files += 1 }
           }
         } catch {}
-        if ($bytes -eq $lastSize) { $stable += 1 } else { $lastSize = $bytes; $stable = 0 }
-        if ($bytes -gt 0 -and $stable -ge 2) { $ready = $true; break }
-        if ($bytes -eq 0 -and $files -eq 0) {
-          try {
-            $top = @(Get-ChildItem -LiteralPath $destFile -Force -ErrorAction SilentlyContinue)
-            if ($top.Count -eq 0 -and $stable -ge 2) { $ready = $true; break }
-          } catch {}
+        if ($wantFiles -gt 0 -or $wantBytes -gt 0 -or $wantDirs -gt 0) {
+          if ($files -ge $wantFiles -and $bytes -ge $wantBytes -and $dirs -ge $wantDirs -and (Test-TreeClosed $destFile)) {
+            $stable += 1
+          } else {
+            $stable = 0
+          }
+        } else {
+          if ($bytes -eq $lastSize) { $stable += 1 } else { $lastSize = $bytes; $stable = 0 }
         }
+        if ($stable -ge 2) { $ready = $true; break }
       } else {
         $fi = Get-Item -LiteralPath $destFile -Force -ErrorAction SilentlyContinue
-        if (-not $fi) { continue }
-        $wantSize = [int64]$arg.size
-        if ($wantSize -gt 0 -and $fi.Length -ge $wantSize) { $ready = $true; break }
-        if ($wantSize -le 0) {
-          if ($fi.Length -eq $lastSize) { $stable += 1 } else { $lastSize = $fi.Length; $stable = 0 }
+        if ($fi) {
+          if ($wantBytes -le 0 -or $fi.Length -ge $wantBytes) {
+            if (Test-FileClosed $destFile) { $stable += 1 } else { $stable = 0 }
+          } else {
+            $stable = 0
+          }
           if ($stable -ge 2) { $ready = $true; break }
         }
       }
@@ -290,6 +354,34 @@ function formatDate(value) {
   return text || new Date().toISOString().replace('T', ' ').substring(0, 19);
 }
 
+/**
+ * Turns a failed helper run into a short message for the user. PowerShell puts
+ * the thrown text on the first stderr line and the command line, script path
+ * and stack below it, which must never reach a dialog.
+ */
+function scriptErrorText(error) {
+  const raw = String(error?.stderr || error?.message || error || '');
+  const lines = raw
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !/^Command failed:/i.test(line));
+  const line = lines[0] || '';
+  if (/disconnected during the copy/i.test(raw)) {
+    return 'The phone was disconnected during the copy. Reconnect the phone and try again.';
+  }
+  if (/device not available/i.test(line)) return 'The phone is not connected.';
+  if ((error?.killed || error?.code === 'ETIMEDOUT') && !line) {
+    return 'The phone did not answer in time.';
+  }
+  return line.replace(/^(?:Exception|OperationStopped):\s*/i, '') || 'Unexpected error';
+}
+
+function phoneScriptError(error) {
+  const reason = scriptErrorText(error);
+  if (/^The phone\b/i.test(reason)) return new Error(reason, { cause: error });
+  return new Error(`The phone did not answer: ${reason}`, { cause: error });
+}
+
 function createWindowsMtp(options = {}) {
   const fsApi = options.fs || fs;
   const osApi = options.os || os;
@@ -314,21 +406,36 @@ function createWindowsMtp(options = {}) {
     return file;
   }
 
-  async function runDefault(action, payload) {
+  async function runDefault(action, payload, options = {}) {
     const encoded = Buffer.from(JSON.stringify({ action, ...payload }), 'utf8').toString('base64');
-    const { stdout } = await run(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', ensureScript(), encoded],
-      { encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024, timeout: timeoutMs * 4 },
-    );
+    // A copy waits for the shell up to its own deadline; the process timeout must
+    // outlast that deadline instead of killing a long, valid phone copy at 240s.
+    const copySeconds = action === 'copy' ? Number(payload.timeoutSeconds) || 0 : 0;
+    const processTimeoutMs = Math.max(timeoutMs * 4, (copySeconds + 30) * 1000);
+    let stdout;
+    try {
+      ({ stdout } = await run(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', ensureScript(), encoded],
+        {
+          encoding: 'utf8',
+          windowsHide: true,
+          maxBuffer: 16 * 1024 * 1024,
+          timeout: processTimeoutMs,
+          ...(options.signal ? { signal: options.signal } : {}),
+        },
+      ));
+    } catch (error) {
+      throw phoneScriptError(error);
+    }
     const text = String(stdout || '').trim();
     if (!text) return null;
     return JSON.parse(text);
   }
 
-  async function runScript(action, payload) {
-    if (customRunner) return customRunner(action, payload);
-    const parsed = await runDefault(action, payload);
+  async function runScript(action, payload, options = {}) {
+    if (customRunner) return customRunner(action, payload, options);
+    const parsed = await runDefault(action, payload, options);
     return parsed;
   }
 
@@ -464,11 +571,12 @@ function createWindowsMtp(options = {}) {
       }
       return { path, items };
     } catch (error) {
-      const message = String(error?.message || error);
+      const message = scriptErrorText(error);
       logDebug('MTP listing failed:', message);
       if (/not found/i.test(message)) return { status: 404, error: `Folder not found: ${path}` };
       if (/not connected|not available/i.test(message)) return { status: 404, error: 'The phone is not connected' };
-      return { status: 502, error: `The phone did not answer: ${message}` };
+      const detail = /^The phone\b/i.test(message) ? message : `The phone did not answer: ${message}`;
+      return { status: 502, error: detail };
     }
   }
 
@@ -492,7 +600,7 @@ function createWindowsMtp(options = {}) {
         modifiedMs: Math.max(0, Number(result.modifiedMs) || 0),
       };
     } catch (error) {
-      throw new Error(`The phone did not answer: ${String(error?.message || error)}`, { cause: error });
+      throw phoneScriptError(error);
     }
   }
 
@@ -507,7 +615,7 @@ function createWindowsMtp(options = {}) {
       const result = await runScript('measure', { device: device.path, parts, name });
       return { bytes: Math.max(0, Number(result?.bytes) || 0), files: Math.max(0, Number(result?.files) || 0) };
     } catch (error) {
-      throw new Error(`The phone did not answer: ${String(error?.message || error)}`, { cause: error });
+      throw phoneScriptError(error);
     }
   }
 
@@ -515,7 +623,7 @@ function createWindowsMtp(options = {}) {
    * Copies one entry (file or folder) from the phone into `stagingDir`, which
    * must be an existing local folder. Returns the local path of the copy.
    */
-  async function stageEntry(target, stagingDir) {
+  async function stageEntry(target, stagingDir, options = {}) {
     const parsed = parseMtpPath(target);
     if (!parsed || parsed.parts.length === 0) throw new Error('Unsafe path: not a phone entry');
     const device = await resolveDevice(parsed.key);
@@ -525,24 +633,28 @@ function createWindowsMtp(options = {}) {
     const dest = pathApi.resolve(String(stagingDir || ''));
     if (!dest) throw new Error('No staging folder');
     try {
-      const result = await runScript('copy', {
-        device: device.path,
-        parts,
-        name,
-        dest,
-        size: 0,
-        timeoutSeconds: COPY_TIMEOUT_SECONDS,
-      });
+      const result = await runScript(
+        'copy',
+        {
+          device: device.path,
+          parts,
+          name,
+          dest,
+          size: 0,
+          timeoutSeconds: COPY_TIMEOUT_SECONDS,
+        },
+        { signal: options.signal },
+      );
       const staged = String(result?.path || '');
       if (!staged) throw new Error('The phone copy returned no file');
       const resolved = pathApi.resolve(staged);
       const relative = pathApi.relative(dest, resolved);
-      if (!relative || relative.startsWith('..') || pathApi.isAbsolute(relative)) {
+      if (!relative || relative === '..' || relative.startsWith(`..${pathApi.sep}`) || pathApi.isAbsolute(relative)) {
         throw new Error('The phone copy landed outside the staging folder');
       }
       return resolved;
     } catch (error) {
-      throw new Error(`The phone did not answer: ${String(error?.message || error)}`, { cause: error });
+      throw phoneScriptError(error);
     }
   }
 

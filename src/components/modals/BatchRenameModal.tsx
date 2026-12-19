@@ -169,7 +169,7 @@ export const BatchRenameModal: React.FC<BatchRenameModalProps> = ({ theme, lang,
                     type="text"
                     value={prefixStr}
                     onChange={(e) => setPrefixStr(e.target.value)}
-                    placeholder="Foto_"
+                    placeholder={t.batchRenameExamplePrefix}
                     className="w-full bg-black/50 border border-white/20 rounded px-[var(--space-2)] py-[var(--space-1)] text-white font-mono text-xs"
                   />
                 </div>

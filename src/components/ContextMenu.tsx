@@ -39,6 +39,10 @@ interface ContextMenuProps {
   /** Hands the target to the Windows "Open with" chooser. */
   onOpenWith?: () => void;
   canOpenWith?: boolean;
+  canChecksum?: boolean;
+  /** Read-only drive: hide the commands that write or edit at the target. */
+  readOnly?: boolean;
+  canDownload?: boolean;
   onEdit: () => void;
   onCopy: () => void;
   onMove: () => void;
@@ -129,6 +133,9 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   isFavorite = false,
   canSendTo = false,
   canOpenWith = false,
+  canChecksum = true,
+  readOnly = false,
+  canDownload = true,
   loadOpenWithPrograms,
   onOpenWithProgram,
   onOpenInApp,
@@ -359,7 +366,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             </>
           )}
 
-          {!targetItem.isDirectory && (
+          {!targetItem.isDirectory && !readOnly && (
             <MenuItem
               onClick={() => handleAction(onEdit)}
               className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center justify-between cursor-pointer"
@@ -371,12 +378,14 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             </MenuItem>
           )}
 
-          <MenuItem
-            onClick={() => handleAction(onRename)}
-            className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center gap-[var(--space-2)] cursor-pointer"
-          >
-            <Pencil className="w-3.5 h-3.5" /> {t.rename}
-          </MenuItem>
+          {!readOnly && (
+            <MenuItem
+              onClick={() => handleAction(onRename)}
+              className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center gap-[var(--space-2)] cursor-pointer"
+            >
+              <Pencil className="w-3.5 h-3.5" /> {t.rename}
+            </MenuItem>
+          )}
 
           <MenuItem
             onClick={() => handleAction(onCopy)}
@@ -388,25 +397,29 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             <span className="opacity-60">F5</span>
           </MenuItem>
 
-          <MenuItem
-            onClick={() => handleAction(onMove)}
-            className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center justify-between cursor-pointer"
-          >
-            <span className="flex items-center gap-[var(--space-2)]">
-              <Scissors className="w-3.5 h-3.5" /> {t.move}
-            </span>
-            <span className="opacity-60">F6</span>
-          </MenuItem>
+          {!readOnly && (
+            <MenuItem
+              onClick={() => handleAction(onMove)}
+              className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center justify-between cursor-pointer"
+            >
+              <span className="flex items-center gap-[var(--space-2)]">
+                <Scissors className="w-3.5 h-3.5" /> {t.move}
+              </span>
+              <span className="opacity-60">F6</span>
+            </MenuItem>
+          )}
 
-          <MenuItem
-            onClick={() => handleAction(onDelete)}
-            className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:nc-danger-surface-strong nc-danger-ink flex items-center justify-between cursor-pointer"
-          >
-            <span className="flex items-center gap-[var(--space-2)]">
-              <Trash2 className="w-3.5 h-3.5" /> {t.delete}
-            </span>
-            <span className="opacity-60">F8</span>
-          </MenuItem>
+          {!readOnly && (
+            <MenuItem
+              onClick={() => handleAction(onDelete)}
+              className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:nc-danger-surface-strong nc-danger-ink flex items-center justify-between cursor-pointer"
+            >
+              <span className="flex items-center gap-[var(--space-2)]">
+                <Trash2 className="w-3.5 h-3.5" /> {t.delete}
+              </span>
+              <span className="opacity-60">F8</span>
+            </MenuItem>
+          )}
 
           <div role="separator" className="h-px bg-current opacity-20 my-[var(--space-1)]" />
 
@@ -417,20 +430,22 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
                 role="presentation"
                 className="px-[var(--space-3)] py-[var(--space-1)] text-[10px] uppercase opacity-50 font-bold border-b border-white/10 mb-[var(--space-2)]"
               >
-                {t.archiveActions || 'Archive Actions'}
+                {t.archiveActions}
               </div>
 
-              <MenuItem
-                aria-expanded={extractExpanded}
-                onClick={toggleExtract}
-                className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center justify-between cursor-pointer"
-              >
-                <span className="flex items-center gap-[var(--space-2)]">
-                  <FolderOutput className="w-3.5 h-3.5 text-emerald-300" /> {t.extractMenu}
-                </span>
-                <span className="opacity-60">{extractExpanded ? '▾' : '▸'}</span>
-              </MenuItem>
-              {extractExpanded && (
+              {!readOnly && (
+                <MenuItem
+                  aria-expanded={extractExpanded}
+                  onClick={toggleExtract}
+                  className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center justify-between cursor-pointer"
+                >
+                  <span className="flex items-center gap-[var(--space-2)]">
+                    <FolderOutput className="w-3.5 h-3.5 text-emerald-300" /> {t.extractMenu}
+                  </span>
+                  <span className="opacity-60">{extractExpanded ? '▾' : '▸'}</span>
+                </MenuItem>
+              )}
+              {!readOnly && extractExpanded && (
                 <div
                   role="group"
                   aria-label={t.extractMenu}
@@ -463,17 +478,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
               >
                 <span className="flex items-center gap-[var(--space-2)]">
                   <Info className="w-3.5 h-3.5 text-emerald-300" />
-                  {t.archiveInfo || 'Archive Information'}
-                </span>
-              </MenuItem>
-
-              <MenuItem
-                onClick={() => handleAction(() => onArchiveInfo?.(targetItem))}
-                className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center gap-[var(--space-2)] cursor-pointer"
-              >
-                <span className="flex items-center gap-[var(--space-2)]">
-                  <RefreshCw className="w-3.5 h-3.5 text-cyan-300" />
-                  {t.detectArchiveFormat || 'Detect Archive Format'}
+                  {t.archiveInfo}
                 </span>
               </MenuItem>
 
@@ -482,23 +487,27 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
           )}
 
           {/* Creating here too: the panel the item lives in is where these land. */}
-          <div role="separator" className="h-px bg-current opacity-20 my-[var(--space-1)]" />
-          <MenuItem
-            onClick={() => handleAction(onMkDir)}
-            className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center justify-between cursor-pointer"
-          >
-            <span className="flex items-center gap-[var(--space-2)]">
-              <FolderPlus className="w-3.5 h-3.5 text-amber-300" /> {t.newFolder}
-            </span>
-            <span className="opacity-60">F7</span>
-          </MenuItem>
+          {!readOnly && (
+            <>
+              <div role="separator" className="h-px bg-current opacity-20 my-[var(--space-1)]" />
+              <MenuItem
+                onClick={() => handleAction(onMkDir)}
+                className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center justify-between cursor-pointer"
+              >
+                <span className="flex items-center gap-[var(--space-2)]">
+                  <FolderPlus className="w-3.5 h-3.5 text-amber-300" /> {t.newFolder}
+                </span>
+                <span className="opacity-60">F7</span>
+              </MenuItem>
 
-          <MenuItem
-            onClick={() => handleAction(onNewFile)}
-            className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center gap-[var(--space-2)] cursor-pointer"
-          >
-            <FilePlus className="w-3.5 h-3.5 text-sky-300" /> {t.newFile}
-          </MenuItem>
+              <MenuItem
+                onClick={() => handleAction(onNewFile)}
+                className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center gap-[var(--space-2)] cursor-pointer"
+              >
+                <FilePlus className="w-3.5 h-3.5 text-sky-300" /> {t.newFile}
+              </MenuItem>
+            </>
+          )}
 
           {/* Only a real drive has a file on disk worth sending. */}
           {canSendTo && onSendTo && (
@@ -539,26 +548,32 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             </>
           )}
 
-          <MenuItem
-            onClick={() => handleAction(onZip)}
-            className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center gap-[var(--space-2)] cursor-pointer"
-          >
-            <FileArchive className="w-3.5 h-3.5" style={{ color: theme.zipText }} /> {t.zipPack}
-          </MenuItem>
+          {!readOnly && (
+            <MenuItem
+              onClick={() => handleAction(onZip)}
+              className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center gap-[var(--space-2)] cursor-pointer"
+            >
+              <FileArchive className="w-3.5 h-3.5" style={{ color: theme.zipText }} /> {t.zipPack}
+            </MenuItem>
+          )}
 
-          <MenuItem
-            onClick={() => handleAction(onChecksum)}
-            className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center gap-[var(--space-2)] cursor-pointer"
-          >
-            <Hash className="w-3.5 h-3.5 text-cyan-300" /> {t.calculateHash}
-          </MenuItem>
+          {canChecksum && (
+            <MenuItem
+              onClick={() => handleAction(onChecksum)}
+              className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center gap-[var(--space-2)] cursor-pointer"
+            >
+              <Hash className="w-3.5 h-3.5 text-cyan-300" /> {t.calculateHash}
+            </MenuItem>
+          )}
 
-          <MenuItem
-            onClick={() => handleAction(onDownload)}
-            className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center gap-[var(--space-2)] cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5 text-emerald-300" /> {t.btnDownload}
-          </MenuItem>
+          {canDownload && (
+            <MenuItem
+              onClick={() => handleAction(onDownload)}
+              className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center gap-[var(--space-2)] cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5 text-emerald-300" /> {t.btnDownload}
+            </MenuItem>
+          )}
 
           <div role="separator" className="h-px bg-current opacity-20 my-[var(--space-1)]" />
 
@@ -588,7 +603,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             </>
           )}
 
-          {targetItem.isDirectory && (
+          {targetItem.isDirectory && !readOnly && (
             <>
               <div role="separator" className="h-px bg-current opacity-20 my-[var(--space-1)]" />
               <MenuItem
@@ -603,7 +618,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             </>
           )}
 
-          {targetItem.isDirectory && onShareFolder && (
+          {targetItem.isDirectory && !readOnly && onShareFolder && (
             <MenuItem
               onClick={() => handleAction(onShareFolder)}
               className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-emerald-500/20 text-emerald-300 flex items-center gap-[var(--space-2)] cursor-pointer"
@@ -612,7 +627,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             </MenuItem>
           )}
 
-          {!targetItem.isDirectory && onSplitFile && (
+          {!targetItem.isDirectory && !readOnly && onSplitFile && (
             <>
               <div role="separator" className="h-px bg-current opacity-20 my-[var(--space-1)]" />
               <MenuItem
@@ -620,59 +635,63 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
                 className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-cyan-500/20 text-cyan-300 font-bold flex items-center justify-between cursor-pointer"
               >
                 <span className="flex items-center gap-[var(--space-2)]">{t.splitJoinFile}</span>
-                <span className="opacity-60">Split</span>
+                <span className="opacity-60">{t.headerBadgeSplit}</span>
               </MenuItem>
             </>
           )}
         </>
       ) : (
         <>
-          <MenuItem
-            onClick={() => handleAction(onMkDir)}
-            className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center justify-between cursor-pointer"
-          >
-            <span className="flex items-center gap-[var(--space-2)]">
-              <FolderPlus className="w-3.5 h-3.5 text-amber-300" /> {t.newFolder}
-            </span>
-            <span className="opacity-60">F7</span>
-          </MenuItem>
+          {!readOnly && (
+            <>
+              <MenuItem
+                onClick={() => handleAction(onMkDir)}
+                className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center justify-between cursor-pointer"
+              >
+                <span className="flex items-center gap-[var(--space-2)]">
+                  <FolderPlus className="w-3.5 h-3.5 text-amber-300" /> {t.newFolder}
+                </span>
+                <span className="opacity-60">F7</span>
+              </MenuItem>
 
-          <MenuItem
-            onClick={() => handleAction(onNewFile)}
-            className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center gap-[var(--space-2)] cursor-pointer"
-          >
-            <FilePlus className="w-3.5 h-3.5 text-sky-300" /> {t.newFile}
-          </MenuItem>
+              <MenuItem
+                onClick={() => handleAction(onNewFile)}
+                className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center gap-[var(--space-2)] cursor-pointer"
+              >
+                <FilePlus className="w-3.5 h-3.5 text-sky-300" /> {t.newFile}
+              </MenuItem>
 
-          <div role="separator" className="h-px bg-current opacity-20 my-[var(--space-1)]" />
+              <div role="separator" className="h-px bg-current opacity-20 my-[var(--space-1)]" />
 
-          <MenuItem
-            onClick={() => handleAction(onProtectFolder)}
-            className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-amber-500/20 text-amber-300 font-bold flex items-center justify-between cursor-pointer"
-          >
-            <span className="flex items-center gap-[var(--space-2)]">
-              <Lock className="w-3.5 h-3.5 text-amber-400" /> {t.protectThisFolder}
-            </span>
-            <span className="opacity-60">🔒</span>
-          </MenuItem>
+              <MenuItem
+                onClick={() => handleAction(onProtectFolder)}
+                className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-amber-500/20 text-amber-300 font-bold flex items-center justify-between cursor-pointer"
+              >
+                <span className="flex items-center gap-[var(--space-2)]">
+                  <Lock className="w-3.5 h-3.5 text-amber-400" /> {t.protectThisFolder}
+                </span>
+                <span className="opacity-60">🔒</span>
+              </MenuItem>
 
-          {onShareFolder && (
-            <MenuItem
-              onClick={() => handleAction(onShareFolder)}
-              className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-emerald-500/20 text-emerald-300 flex items-center gap-[var(--space-2)] cursor-pointer"
-            >
-              <Share2 className="w-3.5 h-3.5 text-emerald-300" /> {t.shareNetwork}
-            </MenuItem>
+              {onShareFolder && (
+                <MenuItem
+                  onClick={() => handleAction(onShareFolder)}
+                  className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-emerald-500/20 text-emerald-300 flex items-center gap-[var(--space-2)] cursor-pointer"
+                >
+                  <Share2 className="w-3.5 h-3.5 text-emerald-300" /> {t.shareNetwork}
+                </MenuItem>
+              )}
+
+              <div role="separator" className="h-px bg-current opacity-20 my-[var(--space-1)]" />
+
+              <MenuItem
+                onClick={() => handleAction(onUpload)}
+                className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center gap-[var(--space-2)] cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5 text-emerald-300" /> {t.btnUpload}
+              </MenuItem>
+            </>
           )}
-
-          <div role="separator" className="h-px bg-current opacity-20 my-[var(--space-1)]" />
-
-          <MenuItem
-            onClick={() => handleAction(onUpload)}
-            className="w-full text-left px-[var(--space-3)] py-[var(--space-2)] hover:bg-white/20 flex items-center gap-[var(--space-2)] cursor-pointer"
-          >
-            <Upload className="w-3.5 h-3.5 text-emerald-300" /> {t.btnUpload}
-          </MenuItem>
 
           <MenuItem
             onClick={() => handleAction(onRefresh)}

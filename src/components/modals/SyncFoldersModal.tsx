@@ -261,7 +261,7 @@ export const SyncFoldersModal: React.FC<SyncFoldersModalProps> = ({
               className="px-[var(--space-3)] py-[var(--space-1)] bg-amber-400 hover:bg-amber-300 text-black font-extrabold rounded flex items-center gap-[var(--space-1)] cursor-pointer shadow"
               title={t.syncDesc}
             >
-              <ArrowLeftRight className="w-3.5 h-3.5" /> Auto Smart Sync
+              <ArrowLeftRight className="w-3.5 h-3.5" /> {t.syncAutoSmart}
             </button>
             <button
               onClick={() => setAllDirection('L_TO_R')}

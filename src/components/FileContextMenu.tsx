@@ -8,6 +8,7 @@ import { consoleCommandFor } from '../services/appOpeners';
 import { formatFromExtension, isOpenable } from '../services/archiveBackend';
 import { appendPath } from '../services/platform';
 import { usePlatformInfo } from '../hooks/usePlatformInfo';
+import { getTranslations } from '../i18n/translations';
 
 /** What the menu is open on: where it was clicked and what it was clicked over. */
 export interface FileContextMenuState {
@@ -86,10 +87,15 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
   // Whether this host has an "Open with" at all is the adapter's answer: Linux
   // has none yet, and its server does not even register the routes.
   const capabilities = usePlatformInfo().capabilities;
+  const t = getTranslations(lang);
 
   if (!state.visible) return null;
 
   const item = state.targetItem;
+  // The phone has no local path for the shell or the hash route to open.
+  const isPhone = !!item && item.driveId.startsWith('mtp_');
+  const activeDriveId = item ? item.driveId : currentActiveTab.driveId;
+  const readOnly = fsEngine.getDrive(activeDriveId)?.readOnly === true;
   const fullName = item ? `${item.name}${item.ext ? `.${item.ext}` : ''}` : '';
   const isArchive = !!item && !item.isDirectory && isOpenable(formatFromExtension(fullName));
 
@@ -198,16 +204,19 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
       }}
       onSplitFile={() => openTool('file_splitter')}
       onArchiveInfo={() => openTool('archive_info')}
-      canOpenWith={capabilities.openWith && !!item && !item.isDirectory && fsEngine.isRealFile(item)}
+      canOpenWith={capabilities.openWith && !!item && !item.isDirectory && fsEngine.isRealFile(item) && !isPhone}
+      canChecksum={!isPhone}
+      canDownload={!!item && !fsEngine.isRealFile(item)}
+      readOnly={readOnly}
       loadOpenWithPrograms={() => (item ? fsEngine.openWithPrograms(item) : Promise.resolve([]))}
       onOpenWithProgram={(program) => {
         if (!item) return;
         void (async () => {
           try {
             if (await fsEngine.openWithProgram(item, program.id)) return;
-            alert(fsEngine.lastServerError || `No se pudo abrir el archivo con ${program.name}`);
+            alert(fsEngine.lastServerError || t.openWithProgramFailed.replace('{name}', program.name));
           } catch {
-            alert(`No se pudo contactar con el servidor para abrir el archivo con ${program.name}`);
+            alert(t.openWithProgramUnreachable.replace('{name}', program.name));
           }
         })();
       }}
@@ -220,12 +229,12 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
         void (async () => {
           try {
             if (await fsEngine.openWith(item)) return;
-            alert(fsEngine.lastServerError || 'No se pudo abrir el diálogo «Abrir con»');
+            alert(fsEngine.lastServerError || t.openWithDialogFailed);
           } catch {
             // A request that never got an answer rejects instead of returning
             // false, and an unhandled rejection is just as silent as the dead
             // menu item this used to look like.
-            alert('No se pudo contactar con el servidor para abrir el diálogo «Abrir con»');
+            alert(t.openWithDialogUnreachable);
           }
         })();
       }}
@@ -255,7 +264,7 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
             soundManager.playSuccess();
             return;
           }
-          alert(fsEngine.lastServerError || 'No se pudo enviar el elemento');
+          alert(fsEngine.lastServerError || t.sendToFailed);
         })();
       }}
       onSendToFolder={() => {

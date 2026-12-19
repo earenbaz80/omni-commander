@@ -170,7 +170,7 @@ describe('SyncFoldersModal directions', () => {
     fireEvent.click(screen.getByText(t.syncSkipAll));
     expect(row('solo-izq')?.getAttribute('data-sync-direction')).toBe('SKIP');
 
-    fireEvent.click(screen.getByRole('button', { name: /Auto Smart Sync/ }));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(t.syncAutoSmart) }));
     // Smart sync follows the status, so the mismatch goes back to skipping.
     expect(row('solo-izq')?.getAttribute('data-sync-direction')).toBe('L_TO_R');
     expect(row('distinto')?.getAttribute('data-sync-direction')).toBe('SKIP');

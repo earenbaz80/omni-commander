@@ -184,6 +184,42 @@ describe('Windows MTP adapter', () => {
     });
   });
 
+  it('reports a dropped phone with a short readable message and no PowerShell details', async () => {
+    const device = { ...DEVICE };
+    const mtp = createWindowsMtp({
+      logDebug: () => {},
+      scratchFile: () => 'C:\\Users\\tester\\AppData\\Local\\Temp\\omnicommander-mtp-1.ps1',
+      fs: { writeFileSync: () => {} },
+      os: { tmpdir: () => 'C:\\Users\\tester\\AppData\\Local\\Temp' },
+      path: require('node:path').win32,
+      execFileAsync: async (_file: string, args: string[]) => {
+        const request = JSON.parse(Buffer.from(args[args.length - 1], 'base64').toString('utf8'));
+        if (request.action === 'devices') return { stdout: JSON.stringify([device]) };
+        const error: Error & { stderr?: string } = new Error(
+          'Command failed: powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File C:\\Users\\tester\\AppData\\Local\\Temp\\omnicommander-mtp-1.ps1 ' +
+            args[args.length - 1],
+        );
+        error.stderr =
+          'The phone was disconnected during the copy\r\n' +
+          'At C:\\Users\\tester\\AppData\\Local\\Temp\\omnicommander-mtp-1.ps1:273 char:11\r\n' +
+          "+ if ($missingChecks -ge 2) { throw 'The phone was disconnected during the copy' }\r\n" +
+          '    + CategoryInfo : OperationStopped: (The phone was d...during the copy:String) [], RuntimeException\r\n';
+        throw error;
+      },
+    });
+    const [drive] = await mtp.listDevices();
+
+    const failure = await mtp
+      .stageEntry(`${drive.root}DCIM\\video.mp4`, 'D:\\dest\\.omni-mtp-abc')
+      .catch((error: Error) => error);
+
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message).toBe(
+      'The phone was disconnected during the copy. Reconnect the phone and try again.',
+    );
+    expect((failure as Error).message).not.toMatch(/powershell|Command failed|\.ps1|AppData/i);
+  });
+
   it('stages an entry in the destination folder and refuses a stray result', async () => {
     const dest = 'D:\\dest\\.omni-mtp-abc';
     const ok = fakeMtp({
