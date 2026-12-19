@@ -79,7 +79,7 @@
     }
   },
   "private": true,
-  "version": "1.0.59",
+  "version": "1.0.60",
   "type": "module",
   "main": "electron/main.cjs",
   "engines": {
@@ -90,7 +90,7 @@
     "electron:dev": "electron .",
     "electron:build": "npm run build:electron && electron-builder",
     "build:electron": "vite build --mode electron",
-    "build:android": "cd android && gradlew assembleDebug",
+    "build:android": "vite build --mode android && cd android && gradlew assembleDebug",
     "dev:tray-probe": "node scripts/tray-probe.mjs",
     "test:e2e": "playwright test",
     "test:e2e:smoke": "playwright test e2e/dashboard-click.spec.ts e2e/smoke.spec.ts e2e/theme-palette.spec.ts e2e/settings-updates.spec.ts",
