@@ -13,13 +13,14 @@ function tempRepo() {
   dirs.push(dir);
   const git = (args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
   git(['init', '-q']);
-  git(['config', 'user.email', 'test@example.com']);
-  git(['config', 'user.name', 'Test']);
-  const commit = (message: string) => {
+  git(['config', 'user.email', 'edelarencibiabaez@gmail.com']);
+  git(['config', 'user.name', 'earenbaz80']);
+  const commit = (message: string, env: Record<string, string> = {}) => {
     execFileSync('git', ['commit', '--allow-empty', '-q', '-F', '-'], {
       cwd: dir,
       input: message,
       encoding: 'utf8',
+      env: { ...process.env, ...env },
     });
     return git(['rev-parse', 'HEAD']);
   };
@@ -38,7 +39,7 @@ describe('CI commit message check', () => {
   it('accepts clean commits in the checked range', () => {
     const repo = tempRepo();
     const base = repo.commit('chore: initial\n');
-    repo.commit('feat(panel): add the new column\n\nCo-Authored-By: Jane Doe <jane@example.com>\n');
+    repo.commit('feat(panel): add the new column\n\nCo-Authored-By: earenbaz80 <edelarencibiabaez@gmail.com>\n');
 
     const result = run(repo.dir, ['--base', base, '--head', 'HEAD']);
 
@@ -56,6 +57,33 @@ describe('CI commit message check', () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(bad.slice(0, 12));
     expect(result.stderr).toContain('Co-Authored-By: Codebuff <noreply@codebuff.com>');
+  });
+
+  it('rejects a new commit from an author outside the allowlist', () => {
+    const repo = tempRepo();
+    const base = repo.commit('chore: initial\n');
+    const bad = repo.commit('feat(panel): add the new column\n', {
+      GIT_AUTHOR_NAME: 'Jane Doe',
+      GIT_AUTHOR_EMAIL: 'jane@example.com',
+    });
+
+    const result = run(repo.dir, ['--base', base, '--head', bad]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('jane@example.com');
+    expect(result.stderr).toContain('allowed-contributors.json');
+  });
+
+  it('rejects a new commit with a co-author outside the allowlist', () => {
+    const repo = tempRepo();
+    const base = repo.commit('chore: initial\n');
+    const bad = repo.commit('feat(panel): add the new column\n\nCo-Authored-By: Jane Doe <jane@example.com>\n');
+
+    const result = run(repo.dir, ['--base', base, '--head', bad]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Co-Authored-By: Jane Doe <jane@example.com>');
+    expect(result.stderr).toContain('allowed-contributors.json');
   });
 
   it('rejects an emoji Generated with footer in a new commit', () => {

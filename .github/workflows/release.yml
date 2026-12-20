@@ -94,9 +94,10 @@ jobs:
 
       # The local commit-msg hook only guards commits made with hooks installed.
       # A clone without dependencies, a --no-verify commit or a merge created on
-      # GitHub can still bring an attribution trailer, so check the commits this
-      # run introduces before spending time on the rest of verify.
-      - name: Reject AI assistant attribution in new commits
+      # GitHub can still bring an attribution trailer or an unlisted author, so
+      # check the commits this run introduces before spending time on the rest of
+      # verify.
+      - name: Check commits for attribution and unlisted contributors
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}

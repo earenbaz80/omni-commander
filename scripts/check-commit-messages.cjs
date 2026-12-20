@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-// Rejects AI assistant attribution in the commits a CI run introduces.
+// Rejects AI assistant attribution and unlisted contributors in the commits a
+// CI run introduces.
 //
-// The local commit-msg hook only guards commits made with hooks installed. A
-// clone without them, a --no-verify commit or a merge created on GitHub can
-// still bring an attribution trailer, so CI checks the commit range itself.
+// The local hooks only guard commits made with hooks installed. A clone without
+// them, a --no-verify commit or a merge created on GitHub can still bring an
+// attribution trailer or an unknown author, so CI checks the commit range
+// itself.
 //
 // Usage: node scripts/check-commit-messages.cjs [--base <rev>] [--head <rev>]
 // Without --base (or with an all-zero base, as GitHub sends for a new ref) only
@@ -11,6 +13,7 @@
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const { blockedLines } = require(path.join(__dirname, 'commit-msg-guard.cjs'));
+const { coAuthorViolations, identityViolation, loadAllowlist } = require(path.join(__dirname, 'contributor-guard.cjs'));
 
 function parseArgs(argv) {
   let base = '';
@@ -37,6 +40,7 @@ function git(args) {
 
 function main() {
   const { base, head } = parseArgs(process.argv.slice(2));
+  const allowlist = loadAllowlist();
   const commits = base
     ? git(['rev-list', `${base}..${head}`])
         .split(/\r?\n/)
@@ -46,21 +50,33 @@ function main() {
   const failures = [];
   for (const hash of commits) {
     const message = git(['show', '-s', '--format=%B', hash]);
+    const author = git(['show', '-s', '--format=%an <%ae>', hash]).trim();
     const blocked = blockedLines(message);
-    if (blocked.length > 0) failures.push({ hash, blocked });
+    const contributors = [];
+    const authorProblem = identityViolation(author, allowlist.emails);
+    if (authorProblem) contributors.push(`author ${authorProblem}`);
+    for (const { line, index, reason } of coAuthorViolations(message, allowlist.emails)) {
+      contributors.push(`line ${index}: ${line} (${reason})`);
+    }
+    if (blocked.length > 0 || contributors.length > 0) failures.push({ hash, blocked, contributors });
   }
 
   if (failures.length > 0) {
-    console.error(`commit-msg: ${failures.length} new commit(s) name an AI assistant as author or generator:`);
-    for (const { hash, blocked } of failures) {
+    console.error(
+      `commit-msg: ${failures.length} new commit(s) break the commit policy (attribution or contributors):`,
+    );
+    for (const { hash, blocked, contributors } of failures) {
       console.error(`  ${hash.slice(0, 12)} (${hash}):`);
-      for (const { line, index } of blocked) console.error(`    line ${index}: ${line}`);
+      for (const { line, index } of blocked) console.error(`    AI attribution at line ${index}: ${line}`);
+      for (const contributor of contributors) console.error(`    ${contributor}`);
     }
-    console.error('Remove those lines (see AGENTS.md); the commit message must end with its own content.');
+    console.error(
+      'Remove the offending lines or allow the contributor in .github/allowed-contributors.json (see AGENTS.md).',
+    );
     process.exit(1);
   }
 
-  console.log(`commit-msg: checked ${commits.length} new commit(s), no AI attribution found.`);
+  console.log(`commit-msg: checked ${commits.length} new commit(s), no AI attribution or unlisted contributors found.`);
 }
 
 try {

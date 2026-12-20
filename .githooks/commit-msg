@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 #
 # Rejects commit messages that attribute the work to an AI assistant (for
-# example `Generated with Codebuff` or `Co-Authored-By: Codebuff ...`). Those
-# trailers make GitHub list the assistant as a contributor. Wired through
+# example `Generated with Codebuff` or `Co-Authored-By: Codebuff ...`) and
+# rejects authors or co-authors missing from .github/allowed-contributors.json.
+# Those identities make GitHub list them as contributors. Wired through
 # `core.hooksPath` by `npm run prepare` (scripts/install-git-hooks.cjs).
 set -eo pipefail
 

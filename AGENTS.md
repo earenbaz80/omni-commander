@@ -11,6 +11,14 @@ what it now guarantees, wrapped at about 80 columns.
 paragraph; who or what typed it is not part of the history. The `.githooks/commit-msg`
 hook rejects these lines before a commit is created.
 
+## Allowed contributors
+
+Only identities in `.github/allowed-contributors.json` may author a commit or appear in
+a `Co-Authored-By` trailer. GitHub builds its Contributors list from both, so any other
+author or co-author would show up there. The commit-msg hook, `check-commit-messages.cjs`
+and CI reject unlisted identities. To allow another contributor, add their name and
+email addresses to that file in the same commit that uses them.
+
 ## Measuring the E2E suite
 
 Timings are only comparable under the same conditions, so treat these as rules:
