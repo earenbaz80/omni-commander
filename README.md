@@ -51,7 +51,7 @@ El servidor prefiere el 3001 (`PORT` lo cambia) y, si está ocupado, avanza hast
 
 La interfaz se adapta sola al dispositivo: en pantallas estrechas (teléfono vertical o plegable cerrado) muestra un solo panel a tamaño completo con un selector de panel arriba; al desplegar un plegable usa los dos segmentos de la pantalla, en columnas si la bisagra es vertical y en filas si es horizontal. Respeta las áreas seguras (muesca y barra de gestos), usa filas y botones táctiles de 44 px, abre el menú contextual con una pulsación larga y oculta las columnas secundarias en teléfonos. El escritorio conserva su diseño de doble panel.
 
-La app Android (`android/`) es autónoma: la interfaz se empaqueta dentro del APK y trabaja directamente sobre los archivos del teléfono, sin servidor ni PC. El APK firmado de cada versión se publica en la página de releases como `OmniCommander-Pro-<versión>-android.apk`; el de la 1.0.60 es [OmniCommander-Pro-1.0.60-android.apk](https://github.com/earenbaz80/omni-commander/releases/download/v1.0.60/OmniCommander-Pro-1.0.60-android.apk). Se instala abriendo el archivo en el teléfono o con `adb install -r ...`, y no se actualiza solo: cada versión se instala a mano. La guía completa de uso, permisos, compilación y firma está en [docs/android.md](docs/android.md).
+La app Android (`android/`) es autónoma: la interfaz se empaqueta dentro del APK y trabaja directamente sobre los archivos del teléfono, sin servidor ni PC. El APK firmado de cada versión se publica en la página de releases como `OmniCommander-Pro-<versión>-android.apk`; el de la 1.0.61 es [OmniCommander-Pro-1.0.61-android.apk](https://github.com/earenbaz80/omni-commander/releases/download/v1.0.61/OmniCommander-Pro-1.0.61-android.apk). Se instala abriendo el archivo en el teléfono o con `adb install -r ...`, y no se actualiza solo: cada versión se instala a mano. La guía completa de uso, permisos, compilación y firma está en [docs/android.md](docs/android.md).
 
 Para compilarla en local:
 
@@ -405,7 +405,7 @@ Si nadie llegó a descargarla, el borrado es limpio y no hay nada más que hacer
 
 El día que haya certificado, el cambio es una línea en `build.win` (`certificateSubjectName`) más el secreto con el fichero `.pfx` que lea el job de build; nada más del flujo depende de ello, porque los artefactos ya se renombran sin espacios y `latest.yml` ya se comprueba.
 
-**El APK Android se firma aparte.** `android/app/build.gradle` firma el release con `android/keystore.properties` y el `.jks` local, ambos ignorados por Git; el APK de la 1.0.60 está firmado con esa clave. Igual que con Windows, no se guarda ninguna clave en el repositorio, y perderla impide publicar actualizaciones que Android acepte encima de la instalada. Los detalles están en [docs/android.md](docs/android.md).
+**El APK Android se firma aparte.** `android/app/build.gradle` firma el release con `android/keystore.properties` y el `.jks` local, ambos ignorados por Git; el APK de la 1.0.61 está firmado con esa clave. Igual que con Windows, no se guarda ninguna clave en el repositorio, y perderla impide publicar actualizaciones que Android acepte encima de la instalada. Los detalles están en [docs/android.md](docs/android.md).
 
 ### Instalar el build para comprobarlo
 

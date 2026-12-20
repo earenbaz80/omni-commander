@@ -8,13 +8,13 @@ La interfaz es la misma de escritorio adaptada al ancho disponible: en un teléf
 
 Cada release publica el APK firmado en la página de releases:
 
-- [OmniCommander-Pro-1.0.60-android.apk](https://github.com/earenbaz80/omni-commander/releases/download/v1.0.60/OmniCommander-Pro-1.0.60-android.apk)
+- [OmniCommander-Pro-1.0.61-android.apk](https://github.com/earenbaz80/omni-commander/releases/download/v1.0.61/OmniCommander-Pro-1.0.61-android.apk)
 
 El nombre sigue el patrón `OmniCommander-Pro-<versión>-android.apk`. Para instalarlo:
 
 1. Descarga el APK en el teléfono o desde el PC.
 2. Ábrelo en el teléfono. Si el sistema lo pide, permite instalar apps de esa fuente.
-3. Instálalo. Con el teléfono conectado por USB y la depuración USB activada también vale `adb install -r OmniCommander-Pro-1.0.60-android.apk`.
+3. Instálalo. Con el teléfono conectado por USB y la depuración USB activada también vale `adb install -r OmniCommander-Pro-1.0.61-android.apk`.
 
 La app no se actualiza sola: cada versión se descarga e instala a mano. Requiere **Android 7.0 o posterior** (minSdk 24). El APK actual usa `compileSdk 36`, `targetSdk 34` y Gradle 8.13.
 
