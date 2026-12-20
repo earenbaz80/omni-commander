@@ -1,6 +1,6 @@
 export const en = {
   appName: 'OmniCommander Pro',
-  appSub: 'Advanced Dual-Pane File Manager for Windows',
+  appSub: 'Advanced Dual-Pane File Manager for desktop and Android',
   leftPanel: 'Left Panel',
   rightPanel: 'Right Panel',
   drive: 'Drive',
@@ -547,6 +547,19 @@ export const en = {
   helpTabDualPanel: 'Dual Panel and Tabs',
   helpTabCommands: 'MS-DOS Commands',
   helpTabTools: 'Pro Tools',
+  helpTabMobile: 'Android and Mobile',
+  helpMobileTitle: 'Android and Mobile',
+  helpMobileIntro:
+    'The same interface adapts to phones, tablets and foldables, and the Android app works directly on the files of the phone.',
+  helpMobileTouchTitle: 'Touch controls',
+  helpMobileTouchDesc:
+    'On a phone, the top bar switches between pane 1 and pane 2, and the options button opens layout, sort, view and settings. Tap a row to select it and press and hold to open the context menu. The bottom bar creates folders, searches, changes the view and opens the options sheet; with a selection it copies, moves, deletes or shares files. Open the menu at the top left to switch drives, jump to phone folders or type a path. Unfolded foldables and tablets can show two panes.',
+  helpMobileAndroidTitle: 'Android app',
+  helpMobileAndroidDesc:
+    'Install the APK from the release page; it works on its own without a PC or server. The first start asks for access to all files: enable OmniCommander in the settings screen and come back. The top menu reloads the app or opens the permissions screen. You can browse internal storage and the SD card, preview images, text, audio and video, create folders, rename, copy, move, delete, create and extract ZIP/TAR archives, calculate hashes and check disk usage. Features that depend on a PC (network sharing, offline maps, RAR/7z, opening external programs and system cleanup) are not available on the phone.',
+  helpMobileRemoteTitle: 'PWA and LAN mode',
+  helpMobileRemoteDesc:
+    'To browse the PC from the browser of a phone on the same Wi-Fi, start the PC server with OMNI_LAN=1 and enter the pairing code shown in the console. The Android APK does not need this.',
   helpTabStorybook: 'Storybook',
   helpSbTitle: 'Storybook — Component Catalog',
   helpSbIntro:
@@ -770,7 +783,7 @@ export const en = {
   aboutCreationDateLabel: 'Creation Date:',
   aboutArchitectureLabel: 'Architecture:',
   aboutDescription:
-    'Designed for maximum speed and productivity with full keyboard control, multiple tabs, real-time previews and advanced customization.',
+    'Designed for maximum speed and productivity with full keyboard control, multiple tabs, real-time previews, advanced customization and a touch interface for Android.',
   bgTasksModalTitle: 'Task Queue',
   bgTasksProgress: '{n}% complete',
   bgTasksPause: 'Pause',
@@ -1084,7 +1097,7 @@ export const en = {
   driveReadOnly: 'This device is read-only. Copy the files to a local folder instead.',
 
   // Modal text that used to be English literals inside the components.
-  aboutTagline: 'Advanced Dual-Pane File Manager for Windows',
+  aboutTagline: 'Advanced Dual-Pane File Manager for desktop and Android',
   aboutEditionBadge: 'Edition 2026 • Professional',
   aboutEngineValue: 'Dual-Pane Orthodox Engine + HTML5 Host FS Access',
   updateCheck: 'Check for updates',

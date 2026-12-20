@@ -1,5 +1,16 @@
-import React, { useState } from 'react';
-import { Keyboard, Terminal, Layers, Wrench, BookOpen, FileText, Search, GitCompare, Hash } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Keyboard,
+  Terminal,
+  Layers,
+  Wrench,
+  Smartphone,
+  BookOpen,
+  FileText,
+  Search,
+  GitCompare,
+  Hash,
+} from 'lucide-react';
 import { LanguageCode } from '../../types';
 import { ThemeConfig } from '../../services/themeManager';
 import { getTranslations } from '../../i18n/translations';
@@ -18,9 +29,25 @@ interface HelpModalProps {
 
 export const HelpModal: React.FC<HelpModalProps> = ({ theme, lang, onClose }) => {
   const t = getTranslations(lang);
-  const [activeTab, setActiveTab] = useState<'shortcuts' | 'dual_panel' | 'commands' | 'tools' | 'storybook'>(
-    'shortcuts',
-  );
+  const [activeTab, setActiveTab] = useState<
+    'shortcuts' | 'dual_panel' | 'commands' | 'tools' | 'mobile' | 'storybook'
+  >(() => {
+    // On a phone the first thing the reader wants is the touch and Android help,
+    // not the keyboard shortcuts.
+    if (typeof window === 'undefined') return 'shortcuts';
+    if (window.innerWidth < 640 || window.matchMedia?.('(pointer: coarse)').matches) return 'mobile';
+    return 'shortcuts';
+  });
+
+  const tabBarRef = useRef<HTMLDivElement>(null);
+
+  // On a phone the tab strip scrolls sideways: keep the active tab in view so
+  // the Android tab (selected by default there) is the one the reader sees.
+  useEffect(() => {
+    const bar = tabBarRef.current;
+    const button = bar?.querySelector<HTMLElement>(`[data-help-tab="${activeTab}"]`);
+    if (bar && button) bar.scrollLeft = Math.max(0, button.offsetLeft - 12);
+  }, [activeTab]);
 
   // The same groups Settings > Shortcuts shows, from one shared list.
   const shortcutGroups = buildShortcutGroups(t);
@@ -29,8 +56,12 @@ export const HelpModal: React.FC<HelpModalProps> = ({ theme, lang, onClose }) =>
     <ModalShell title={t.helpManualTitle} theme={theme} onClose={onClose} closeButtonLabel={t.btnClose}>
       <div className="font-mono select-none">
         {/* Tab Navigation */}
-        <div className="flex items-center gap-[var(--space-1)] px-[var(--space-3)] py-[var(--space-2)] bg-black/40 border-b border-white/10 shrink-0 overflow-x-auto no-scrollbar">
+        <div
+          ref={tabBarRef}
+          className="flex items-center gap-[var(--space-1)] px-[var(--space-3)] py-[var(--space-2)] bg-black/40 border-b border-white/10 shrink-0 overflow-x-auto no-scrollbar"
+        >
           <button
+            data-help-tab="shortcuts"
             onClick={() => {
               soundManager.playKeyTick();
               setActiveTab('shortcuts');
@@ -43,6 +74,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ theme, lang, onClose }) =>
           </button>
 
           <button
+            data-help-tab="dual_panel"
             onClick={() => {
               soundManager.playKeyTick();
               setActiveTab('dual_panel');
@@ -55,6 +87,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ theme, lang, onClose }) =>
           </button>
 
           <button
+            data-help-tab="commands"
             onClick={() => {
               soundManager.playKeyTick();
               setActiveTab('commands');
@@ -67,6 +100,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ theme, lang, onClose }) =>
           </button>
 
           <button
+            data-help-tab="tools"
             onClick={() => {
               soundManager.playKeyTick();
               setActiveTab('tools');
@@ -79,6 +113,20 @@ export const HelpModal: React.FC<HelpModalProps> = ({ theme, lang, onClose }) =>
           </button>
 
           <button
+            data-help-tab="mobile"
+            onClick={() => {
+              soundManager.playKeyTick();
+              setActiveTab('mobile');
+            }}
+            className={`px-[var(--space-3)] py-[var(--space-1)] rounded text-xs flex items-center gap-[var(--space-2)] cursor-pointer font-semibold ${
+              activeTab === 'mobile' ? 'bg-amber-400 text-black shadow' : 'hover:bg-white/10 text-white/80'
+            }`}
+          >
+            <Smartphone className="w-3.5 h-3.5" /> {t.helpTabMobile}
+          </button>
+
+          <button
+            data-help-tab="storybook"
             onClick={() => {
               soundManager.playKeyTick();
               setActiveTab('storybook');
@@ -239,7 +287,32 @@ export const HelpModal: React.FC<HelpModalProps> = ({ theme, lang, onClose }) =>
             </div>
           )}
 
-          {/* 5. Storybook Tab */}
+          {/* 5. Mobile Tab */}
+          {activeTab === 'mobile' && (
+            <div className="space-y-[var(--space-3)] leading-relaxed text-[var(--fs-sm)]">
+              <h3 className="text-lg font-bold text-amber-300 flex items-center gap-[var(--space-2)]">
+                <Smartphone className="w-5 h-5" /> {t.helpMobileTitle}
+              </h3>
+              <p className="opacity-80">{t.helpMobileIntro}</p>
+
+              <div className="p-[var(--space-3)] bg-black/40 rounded border border-white/10 space-y-[var(--space-2)]">
+                <h4 className="font-bold text-cyan-300">{t.helpMobileTouchTitle}</h4>
+                <p className="opacity-80">{t.helpMobileTouchDesc}</p>
+              </div>
+
+              <div className="p-[var(--space-3)] bg-black/40 rounded border border-white/10 space-y-[var(--space-2)]">
+                <h4 className="font-bold text-emerald-300">{t.helpMobileAndroidTitle}</h4>
+                <p className="opacity-80">{t.helpMobileAndroidDesc}</p>
+              </div>
+
+              <div className="p-[var(--space-3)] bg-black/40 rounded border border-white/10 space-y-[var(--space-2)]">
+                <h4 className="font-bold text-fuchsia-300">{t.helpMobileRemoteTitle}</h4>
+                <p className="opacity-80">{t.helpMobileRemoteDesc}</p>
+              </div>
+            </div>
+          )}
+
+          {/* 6. Storybook Tab */}
           {activeTab === 'storybook' && (
             <div className="space-y-[var(--space-3)] leading-relaxed text-[var(--fs-sm)]">
               <h3 className="text-lg font-bold text-amber-300 flex items-center gap-[var(--space-2)]">

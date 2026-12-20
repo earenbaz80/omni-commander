@@ -1,6 +1,6 @@
 export const fr = {
   appName: 'OmniCommander Pro',
-  appSub: 'Gestionnaire de fichiers double panneau pour Windows',
+  appSub: 'Gestionnaire de fichiers double panneau pour ordinateur et Android',
   leftPanel: 'Panneau Gauche',
   rightPanel: 'Panneau Droit',
   drive: 'Lecteur',
@@ -521,6 +521,19 @@ export const fr = {
   helpTabDualPanel: 'Double panneau et onglets',
   helpTabCommands: 'Commandes MS-DOS',
   helpTabTools: 'Outils Pro',
+  helpTabMobile: 'Android et mobile',
+  helpMobileTitle: 'Android et mobile',
+  helpMobileIntro:
+    "La même interface s'adapte aux téléphones, tablettes et pliables, et l'application Android travaille directement sur les fichiers du téléphone.",
+  helpMobileTouchTitle: 'Commandes tactiles',
+  helpMobileTouchDesc:
+    "Sur le téléphone, la barre supérieure bascule entre le panneau 1 et le panneau 2, et le bouton d'options ouvre la disposition, le tri, l'affichage et les réglages. Touchez une ligne pour la sélectionner et maintenez appuyé pour ouvrir le menu contextuel. La barre inférieure crée des dossiers, recherche, change l'affichage et ouvre les options ; avec une sélection, elle copie, déplace, supprime ou partage des fichiers. Ouvrez le menu en haut à gauche pour changer de lecteur, aller aux dossiers du téléphone ou saisir un chemin. Les pliables dépliés et les tablettes peuvent afficher deux panneaux.",
+  helpMobileAndroidTitle: 'Application Android',
+  helpMobileAndroidDesc:
+    "Installez l'APK depuis la page des releases ; il fonctionne seul, sans PC ni serveur. Au premier démarrage, il demande l'accès à tous les fichiers : activez OmniCommander dans l'écran des réglages et revenez. Le menu supérieur recharge l'application ou ouvre les autorisations. Vous pouvez parcourir le stockage interne et la carte SD, prévisualiser images, texte, audio et vidéo, créer des dossiers, renommer, copier, déplacer, supprimer, créer et extraire des archives ZIP/TAR, calculer des empreintes et vérifier l'utilisation du disque. Les fonctions qui dépendent d'un PC (partage réseau, cartes hors ligne, RAR/7z, ouverture de programmes externes et nettoyage du système) ne sont pas disponibles sur le téléphone.",
+  helpMobileRemoteTitle: 'PWA et mode LAN',
+  helpMobileRemoteDesc:
+    "Pour parcourir le PC depuis le navigateur d'un téléphone sur le même Wi-Fi, démarrez le serveur du PC avec OMNI_LAN=1 et saisissez le code d'appairage affiché dans la console. L'APK Android n'en a pas besoin.",
   helpTabStorybook: 'Storybook',
   helpSbTitle: 'Storybook — Catalogue de composants',
   helpSbIntro:
@@ -749,7 +762,7 @@ export const fr = {
   aboutCreationDateLabel: 'Date de création :',
   aboutArchitectureLabel: 'Architecture :',
   aboutDescription:
-    'Conçu pour une vitesse et une productivité maximales, avec un contrôle total au clavier, des onglets multiples, des aperçus en temps réel et une personnalisation avancée.',
+    'Conçu pour une vitesse et une productivité maximales, avec un contrôle total au clavier, des onglets multiples, des aperçus en temps réel, une personnalisation avancée et une interface tactile pour Android.',
   bgTasksModalTitle: "File d'attente des tâches",
   bgTasksProgress: '{n} % terminé',
   bgTasksPause: 'Pause',
@@ -1065,7 +1078,7 @@ export const fr = {
   driveReadOnly: 'Cet appareil est en lecture seule. Copiez les fichiers dans un dossier local.',
 
   // Textes de modales qui étaient des littéraux anglais dans le composant.
-  aboutTagline: 'Gestionnaire de fichiers avancé à deux panneaux pour Windows',
+  aboutTagline: 'Gestionnaire de fichiers avancé à deux panneaux pour ordinateur et Android',
   aboutEditionBadge: 'Édition 2026 • Professionnelle',
   aboutEngineValue: 'Moteur orthodoxe à deux panneaux + accès au système de fichiers de l’hôte via HTML5',
   updateCheck: 'Rechercher des mises à jour',

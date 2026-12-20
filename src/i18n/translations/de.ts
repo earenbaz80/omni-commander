@@ -1,6 +1,6 @@
 export const de = {
   appName: 'OmniCommander Pro',
-  appSub: 'Erweiterter Zwei-Fenster-Dateimanager für Windows',
+  appSub: 'Erweiterter Zwei-Fenster-Dateimanager für Desktop und Android',
   leftPanel: 'Linkes Fenster',
   rightPanel: 'Rechtes Fenster',
   drive: 'Laufwerk',
@@ -522,6 +522,19 @@ export const de = {
   helpTabDualPanel: 'Zweifachfenster und Tabs',
   helpTabCommands: 'MS-DOS-Befehle',
   helpTabTools: 'Pro-Werkzeuge',
+  helpTabMobile: 'Android und Mobil',
+  helpMobileTitle: 'Android und Mobil',
+  helpMobileIntro:
+    'Dieselbe Oberfläche passt sich an Smartphones, Tablets und faltbare Geräte an, und die Android-App arbeitet direkt auf den Dateien des Telefons.',
+  helpMobileTouchTitle: 'Touch-Steuerung',
+  helpMobileTouchDesc:
+    'Auf dem Smartphone wechselt die obere Leiste zwischen Bereich 1 und Bereich 2, und die Schaltfläche für Optionen öffnet Layout, Sortierung, Ansicht und Einstellungen. Tippe eine Zeile an, um sie auszuwählen, und halte sie gedrückt, um das Kontextmenü zu öffnen. Die untere Leiste legt Ordner an, sucht, wechselt die Ansicht und öffnet die Optionen; mit einer Auswahl kopiert, verschiebt, löscht oder teilt sie Dateien. Öffne das Menü oben links, um Laufwerke zu wechseln, zu den Telefonordnern zu springen oder einen Pfad einzugeben. Entfaltete faltbare Geräte und Tablets können zwei Bereiche anzeigen.',
+  helpMobileAndroidTitle: 'Android-App',
+  helpMobileAndroidDesc:
+    'Installiere die APK von der Release-Seite; sie funktioniert allein, ohne PC oder Server. Beim ersten Start fragt sie nach Zugriff auf alle Dateien: Aktiviere OmniCommander im Einstellungsbildschirm und kehre zurück. Das obere Menü lädt die App neu oder öffnet die Berechtigungen. Du kannst den internen Speicher und die SD-Karte durchsuchen, Bilder, Text, Audio und Video ansehen, Ordner erstellen, umbenennen, kopieren, verschieben, löschen, ZIP/TAR-Archive erstellen und entpacken, Hashes berechnen und die Speichernutzung prüfen. Funktionen, die einen PC benötigen (Freigabe im Netzwerk, Offline-Karten, RAR/7z, externe Programme öffnen und Systembereinigung), sind auf dem Telefon nicht verfügbar.',
+  helpMobileRemoteTitle: 'PWA und LAN-Modus',
+  helpMobileRemoteDesc:
+    'Um den PC über den Browser eines Telefons im selben WLAN zu durchsuchen, starte den PC-Server mit OMNI_LAN=1 und gib den Kopplungscode ein, den die Konsole anzeigt. Die Android-APK braucht das nicht.',
   helpTabStorybook: 'Storybook',
   helpSbTitle: 'Storybook — Komponentenkatalog',
   helpSbIntro:
@@ -746,7 +759,7 @@ export const de = {
   aboutCreationDateLabel: 'Erstellungsdatum:',
   aboutArchitectureLabel: 'Architektur:',
   aboutDescription:
-    'Für maximale Geschwindigkeit und Produktivität entwickelt – mit vollständiger Tastatursteuerung, mehreren Tabs, Echtzeitvorschau und umfangreicher Anpassung.',
+    'Für maximale Geschwindigkeit und Produktivität entwickelt – mit vollständiger Tastatursteuerung, mehreren Tabs, Echtzeitvorschau, umfangreicher Anpassung und einer Touch-Oberfläche für Android.',
   bgTasksModalTitle: 'Aufgabenwarteschlange',
   bgTasksProgress: '{n}% abgeschlossen',
   bgTasksPause: 'Pausieren',
@@ -1063,7 +1076,7 @@ export const de = {
   driveReadOnly: 'Dieses Gerät ist schreibgeschützt. Kopieren Sie die Dateien stattdessen in einen lokalen Ordner.',
 
   // Modaltext, der zuvor als englisches Literal im Bauteil stand.
-  aboutTagline: 'Fortschrittlicher Dateimanager mit zwei Fenstern für Windows',
+  aboutTagline: 'Fortschrittlicher Dateimanager mit zwei Fenstern für Desktop und Android',
   aboutEditionBadge: 'Ausgabe 2026 • Professional',
   aboutEngineValue: 'Orthodoxe Dual-Pane-Engine + HTML5-Zugriff auf das Host-Dateisystem',
   updateCheck: 'Nach Updates suchen',

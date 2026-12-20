@@ -1,6 +1,6 @@
 export const es = {
   appName: 'OmniCommander Pro',
-  appSub: 'Administrador de Archivos Dual para Windows',
+  appSub: 'Administrador de Archivos Dual para escritorio y Android',
   leftPanel: 'Panel Izquierdo',
   rightPanel: 'Panel Derecho',
   drive: 'Unidad',
@@ -548,6 +548,19 @@ export const es = {
   helpTabDualPanel: 'Doble Panel y Pestañas',
   helpTabCommands: 'Comandos MS-DOS',
   helpTabTools: 'Herramientas Pro',
+  helpTabMobile: 'Android y móvil',
+  helpMobileTitle: 'Android y móvil',
+  helpMobileIntro:
+    'La misma interfaz se adapta a teléfonos, tabletas y plegables, y la app Android trabaja directamente sobre los archivos del teléfono.',
+  helpMobileTouchTitle: 'Controles táctiles',
+  helpMobileTouchDesc:
+    'En el teléfono, la barra superior cambia entre el panel 1 y el panel 2, y el botón de opciones abre el diseño, la ordenación, la vista y los ajustes. Toca una fila para seleccionarla y mantén pulsada para abrir el menú contextual. La barra inferior crea carpetas, busca, cambia la vista y abre las opciones; con una selección copia, mueve, borra o comparte archivos. Abre el menú de arriba a la izquierda para cambiar de unidad, ir a las carpetas del teléfono o escribir una ruta. Los plegables desplegados y las tabletas pueden mostrar dos paneles.',
+  helpMobileAndroidTitle: 'App Android',
+  helpMobileAndroidDesc:
+    'Instala el APK desde la página de releases; funciona por sí solo, sin PC ni servidor. En el primer arranque pide acceso a todos los archivos: activa OmniCommander en la pantalla de ajustes y vuelve. El menú superior recarga la app o abre los permisos. Puedes explorar el almacenamiento interno y la tarjeta SD, previsualizar imágenes, texto, audio y vídeo, crear carpetas, renombrar, copiar, mover, borrar, crear y extraer ZIP/TAR, calcular hashes y ver el uso de disco. Las funciones que dependen de un PC (compartir por red, mapas sin conexión, RAR/7z, abrir programas externos y limpieza del sistema) no están disponibles en el teléfono.',
+  helpMobileRemoteTitle: 'PWA y modo LAN',
+  helpMobileRemoteDesc:
+    'Para explorar el PC desde el navegador de un teléfono en la misma Wi-Fi, arranca el servidor del PC con OMNI_LAN=1 e introduce el código de emparejamiento que muestra la consola. El APK Android no lo necesita.',
   helpTabStorybook: 'Storybook',
   helpSbTitle: 'Storybook — Catálogo de Componentes',
   helpSbIntro:
@@ -773,7 +786,7 @@ export const es = {
   aboutCreationDateLabel: 'Fecha de Creación:',
   aboutArchitectureLabel: 'Arquitectura:',
   aboutDescription:
-    'Diseñado para máxima velocidad y productividad con control total por teclado, pestañas múltiples, previsualizaciones en tiempo real y personalización avanzada.',
+    'Diseñado para máxima velocidad y productividad con control total por teclado, pestañas múltiples, previsualizaciones en tiempo real, personalización avanzada y una interfaz táctil para Android.',
   bgTasksModalTitle: 'Cola de tareas',
   bgTasksProgress: '{n}% completado',
   bgTasksPause: 'Pausar',
@@ -1089,7 +1102,7 @@ export const es = {
   driveReadOnly: 'Este dispositivo es de solo lectura. Copia los archivos a una carpeta local.',
 
   // Texto de modales que antes era literal en inglés dentro del componente.
-  aboutTagline: 'Gestor de archivos avanzado de doble panel para Windows',
+  aboutTagline: 'Gestor de archivos avanzado de doble panel para escritorio y Android',
   aboutEditionBadge: 'Edición 2026 • Profesional',
   aboutEngineValue: 'Motor ortodoxo de doble panel + acceso al sistema de archivos del host vía HTML5',
   updateCheck: 'Buscar actualizaciones',

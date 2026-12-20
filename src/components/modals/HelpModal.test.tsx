@@ -27,4 +27,16 @@ describe('HelpModal', () => {
     expect(description).toBeDefined();
     expect(description.textContent).toContain(runnableExtensionsLabel());
   });
+
+  it('documents the touch controls and the Android app on the mobile tab', () => {
+    render(<HelpModal theme={themes.classic_blue} lang="es" onClose={() => {}} />);
+
+    fireEvent.click(screen.getByRole('button', { name: translations.es.helpTabMobile }));
+
+    expect(screen.getByText(translations.es.helpMobileTouchTitle)).toBeDefined();
+    expect(screen.getByText(translations.es.helpMobileTouchDesc)).toBeDefined();
+    expect(screen.getByText(translations.es.helpMobileAndroidTitle)).toBeDefined();
+    expect(screen.getByText(translations.es.helpMobileAndroidDesc)).toBeDefined();
+    expect(screen.getByText(translations.es.helpMobileRemoteDesc)).toBeDefined();
+  });
 });

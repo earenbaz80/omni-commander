@@ -1,5 +1,7 @@
 # Hoja de ruta — OmniCommander Pro
 
+> **Nota (20-dic-2026):** este documento conserva las mediciones de su fecha. Desde la 1.0.60 el repositorio incluye además la app Android autónoma y la interfaz táctil para teléfonos, tabletas y plegables; ver [README.md](README.md) y [docs/android.md](docs/android.md).
+
 **Última medición:** 15-nov-2026 · **Base:** `1b654b1` (master, 19 commits por delante de la 1.0.47 publicada) · **Alcance:** los arreglos que salieron del análisis del código de la 1.0.30; las fases F0 a F7 están cerradas. La tabla de la sección 0 y la de la sección 5 se volvieron a medir en esta base; el resto del documento conserva las mediciones del commit en que se cerró cada fase, y lo dice donde las cita.
 
 **Corrección de partida:** en el análisis se dijo que no había CI por push. Es falso. [`.github/workflows/release.yml`](.github/workflows/release.yml) se llama «CI and Release» y ya ejecuta, en cada push a `master` y en cada PR: formato, tipos, tipos estrictos, eslint, tests unitarios y los e2e; el empaquetado y la publicación solo ocurren con una etiqueta `v*`. Lo que falta en el CI no es el gate, es la **cobertura** y un **presupuesto de tiempo**. El resto del plan se apoya en ese gate, no lo repite.

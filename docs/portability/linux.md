@@ -11,7 +11,7 @@ de test); `openWith` sigue sin implementación Linux. La suite completa de
 `linux-portability.yml` es un gate bloqueante desde `365f9f1`, posterior a la
 1.0.55. Los targets AppImage y `.deb` y su build de CI ya existen: el preflight
 empaqueta ambos, y cada release publica los dos paquetes con su canal
-`latest-linux.yml`; Windows sigue siendo la plataforma soportada.
+`latest-linux.yml`. El escritorio Windows es la plataforma de referencia y la app Android es la app móvil publicada aparte; Linux sigue siendo un puerto en progreso.
 
 **Objetivo inicial:** Linux x64 con gestión de archivos local —listar, copiar,
 mover, renombrar, borrar, papelera, abrir y línea de órdenes— y empaquetado
@@ -275,6 +275,6 @@ unidades y montajes.
 5. **Modelo de unidades:** puntos de montaje visibles, favoritos y unidades
    extraíbles; decidir qué reemplaza exactamente a `C:` en la barra de rutas.
 
-Este documento no cambia el soporte actual: Windows sigue siendo la única
-plataforma soportada. Los paquetes Linux se publican como portabilidad en
+Este documento no cambia el soporte actual: el escritorio Windows y la app
+Android son las plataformas publicadas. Los paquetes Linux se publican como portabilidad en
 progreso, no como una plataforma con soporte.
