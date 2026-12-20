@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeAll } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { HeaderMenuBar } from './HeaderMenuBar';
 import { translations } from '../i18n/translations';
 import { themes } from '../services/themeManager';
@@ -54,6 +54,10 @@ const renderBar = (hoverOpen: boolean) =>
   );
 
 const title = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}$`, 'i') });
+
+afterEach(() => {
+  delete (window as unknown as { electronAPI?: unknown }).electronAPI;
+});
 
 describe('menu bar hover', () => {
   it('keeps every menu closed on hover when the option is off', () => {
@@ -126,5 +130,44 @@ describe('menu bar hover', () => {
 
     fireEvent.mouseOut(container.firstElementChild as Element, { relatedTarget: document.body });
     expect(screen.getAllByText(t.newTab)).toHaveLength(1);
+  });
+
+  it('keeps a menu open when its title is clicked after hover opened it', () => {
+    vi.useFakeTimers();
+    renderBar(true);
+
+    fireEvent.mouseOver(title(t.menuLeft));
+    expect(screen.getAllByText(t.newTab)).toHaveLength(1);
+
+    // The pointer is already on the title when the click lands: that click must
+    // not toggle the menu shut.
+    fireEvent.click(title(t.menuLeft));
+    expect(screen.getAllByText(t.newTab)).toHaveLength(1);
+    vi.useRealTimers();
+  });
+});
+
+describe('fullscreen button', () => {
+  it('asks the Electron window to toggle fullscreen and follows its state', async () => {
+    const toggleFullscreen = vi.fn().mockResolvedValue(true);
+    const isFullscreen = vi.fn().mockResolvedValue(false);
+    let notify: ((value: boolean) => void) | undefined;
+    (window as unknown as { electronAPI?: unknown }).electronAPI = {
+      toggleFullscreen,
+      isFullscreen,
+      onFullscreenChange: (callback: (value: boolean) => void) => {
+        notify = callback;
+        return () => {};
+      },
+    };
+    renderBar(false);
+    await waitFor(() => expect(isFullscreen).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByTitle(t.fullscreenMode));
+    expect(toggleFullscreen).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByTitle(t.exitFullscreen)).toBeDefined());
+
+    act(() => notify?.(false));
+    expect(screen.getByTitle(t.fullscreenMode)).toBeDefined();
   });
 });

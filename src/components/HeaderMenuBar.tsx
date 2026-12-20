@@ -99,16 +99,53 @@ export const HeaderMenuBar: React.FC<HeaderMenuBarProps> = ({
     return () => clearInterval(timer);
   }, []);
 
+  // Follow the real fullscreen state, including a change made from outside the
+  // button (Esc, F11, the OS window menu).
+  useEffect(() => {
+    const onFullscreenChange = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, []);
+
+  // The Electron window owns its fullscreen state and the session denies the
+  // HTML fullscreen permission, so ask the main process there.
+  useEffect(() => {
+    const api = window.electronAPI;
+    if (!api?.isFullscreen || !api.onFullscreenChange) return;
+    let active = true;
+    void api
+      .isFullscreen()
+      .then((value) => {
+        if (active) setIsFullscreen(value);
+      })
+      .catch(() => {});
+    const unsubscribe = api.onFullscreenChange((value) => setIsFullscreen(value));
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
   const toggleFullscreen = () => {
     soundManager.playKeyTick();
+    const api = window.electronAPI;
+    if (api?.toggleFullscreen) {
+      void api
+        .toggleFullscreen()
+        .then((value) => setIsFullscreen(value))
+        .catch(() => {});
+      return;
+    }
     if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => {});
-      setIsFullscreen(true);
-    } else {
-      if (document.exitFullscreen) {
-        document.exitFullscreen().catch(() => {});
-      }
-      setIsFullscreen(false);
+      document.documentElement
+        .requestFullscreen()
+        .then(() => setIsFullscreen(true))
+        .catch(() => {});
+    } else if (document.exitFullscreen) {
+      document
+        .exitFullscreen()
+        .then(() => setIsFullscreen(false))
+        .catch(() => {});
     }
   };
 
@@ -125,6 +162,9 @@ export const HeaderMenuBar: React.FC<HeaderMenuBarProps> = ({
   const handleMenuClick = (menuName: string) => {
     soundManager.playKeyTick();
     cancelScheduledClose();
+    // With hover-open the pointer already opened this title before the click:
+    // the click confirms it instead of closing it under the pointer.
+    if (hoverOpen && openMenu === menuName) return;
     setOpenMenu(openMenu === menuName ? null : menuName);
   };
 
@@ -189,8 +229,10 @@ export const HeaderMenuBar: React.FC<HeaderMenuBarProps> = ({
         borderColor: theme.borderPanel,
       }}
     >
-      {/* Left zone: Frameless window controls + Brand & Menus */}
-      <div className="flex items-center gap-[var(--space-1)] min-w-0 flex-1 overflow-x-auto no-scrollbar">
+      {/* Left zone: Frameless window controls + Brand & Menus. No overflow
+          container here: any scroll/clip on this box would cut the pull-down
+          panels, which are absolutely positioned below their titles. */}
+      <div className="flex items-center gap-[var(--space-1)] min-w-0 flex-1">
         {(onMinimizeWindow || onMaximizeWindow || onCloseWindow) && (
           <div className="hidden sm:flex items-center gap-0.5 mr-2 pr-2 border-r border-white/20 shrink-0">
             <button
@@ -219,7 +261,7 @@ export const HeaderMenuBar: React.FC<HeaderMenuBarProps> = ({
 
         {/* The brand stays on one line: when the header runs out of room the box
             shrinks and the name scrolls sideways instead of wrapping. */}
-        <div className="nc-scroll-x hidden sm:flex items-center gap-[var(--space-1)] font-bold px-[var(--space-2)] py-[var(--space-1)] mr-2 rounded bg-black/20 min-w-0 overflow-x-auto">
+        <div className="nc-scroll-x hidden xl:flex items-center gap-[var(--space-1)] font-bold px-[var(--space-2)] py-[var(--space-1)] mr-2 rounded bg-black/20 min-w-0 overflow-x-auto">
           <span className="font-semibold whitespace-nowrap">{t.appName}</span>
         </div>
 
@@ -691,7 +733,7 @@ export const HeaderMenuBar: React.FC<HeaderMenuBarProps> = ({
 
         {/* Live Digital Clock (Header position) */}
         {showClock && (clockPosition === 'header' || clockPosition === 'both') && (
-          <div className="hidden sm:flex items-center gap-[var(--space-1)] bg-black/40 border border-amber-400/40 text-amber-300 font-mono text-[11px] px-[var(--space-2)] py-[var(--space-1)] rounded font-bold shadow-inner">
+          <div className="hidden lg:flex items-center gap-[var(--space-1)] bg-black/40 border border-amber-400/40 text-amber-300 font-mono text-[11px] px-[var(--space-2)] py-[var(--space-1)] rounded font-bold shadow-inner">
             <Clock className="w-3 h-3 text-amber-400 animate-pulse" />
             <span>{timeStr}</span>
           </div>

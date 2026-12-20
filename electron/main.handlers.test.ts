@@ -85,10 +85,12 @@ describe('main IPC handlers without an app window', () => {
     expect(call('browser:close', stray)).toBe(false);
   });
 
-  it('has no window to minimise, maximise or close', () => {
+  it('has no window to minimise, maximise, fullscreen or close', () => {
     expect(call('window:minimize')).toBeUndefined();
     expect(call('window:maximize')).toBeUndefined();
     expect(call('window:close')).toBeUndefined();
+    expect(call('window:toggle-fullscreen', stray)).toBe(false);
+    expect(call('window:is-fullscreen', stray)).toBe(false);
   });
 
   it('returns no picked paths when there is no window to own the dialog', async () => {

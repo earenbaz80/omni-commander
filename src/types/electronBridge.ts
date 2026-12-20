@@ -39,6 +39,12 @@ export interface ElectronBridge {
   minimizeWindow?: () => void;
   maximizeWindow?: () => void;
   closeWindow?: () => void;
+  /** Toggles the native window fullscreen state and returns the new state. */
+  toggleFullscreen?: () => Promise<boolean>;
+  /** Current native window fullscreen state. */
+  isFullscreen?: () => Promise<boolean>;
+  /** Fires when the window enters or leaves fullscreen. */
+  onFullscreenChange?: (callback: (isFullscreen: boolean) => void) => () => void;
 }
 
 /** What the main process answers when it is asked for a page. */

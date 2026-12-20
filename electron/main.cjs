@@ -634,6 +634,9 @@ function createMainWindow() {
     mainWindow.hide();
   });
 
+  mainWindow.on('enter-full-screen', () => mainWindow?.webContents.send('window:fullscreen-changed', true));
+  mainWindow.on('leave-full-screen', () => mainWindow?.webContents.send('window:fullscreen-changed', false));
+
   mainWindow.on('closed', () => {
     destroyBrowser();
     mainWindow = null;
@@ -830,6 +833,16 @@ ipcMain.handle('window:maximize', () => {
   else mainWindow.maximize();
 });
 ipcMain.handle('window:close', () => mainWindow?.close());
+ipcMain.handle('window:toggle-fullscreen', (event) => {
+  if (!isFromAppWindow(event) || !mainWindow) return false;
+  const next = !mainWindow.isFullScreen();
+  mainWindow.setFullScreen(next);
+  return next;
+});
+ipcMain.handle('window:is-fullscreen', (event) => {
+  if (!isFromAppWindow(event) || !mainWindow) return false;
+  return mainWindow.isFullScreen();
+});
 
 // The browser's window: the renderer places a box and asks for a page here. The
 // box's geometry is what the native view follows, so the page always sits where
