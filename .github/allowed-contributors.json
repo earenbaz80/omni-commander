@@ -2,10 +2,12 @@
   "contributors": [
     {
       "name": "earenbaz80",
+      "logins": ["earenbaz80"],
       "emails": ["edelarencibiabaez@gmail.com", "297128986+earenbaz80@users.noreply.github.com"]
     },
     {
       "name": "dependabot[bot]",
+      "logins": ["dependabot[bot]"],
       "emails": ["49699333+dependabot[bot]@users.noreply.github.com"]
     }
   ]

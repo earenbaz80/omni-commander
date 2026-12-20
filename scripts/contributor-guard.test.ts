@@ -9,6 +9,7 @@ interface Allowlist {
   file: string;
   config: unknown;
   emails: Set<string>;
+  logins: Set<string>;
 }
 
 interface CoAuthorViolation {
@@ -24,6 +25,8 @@ interface ContributorGuard {
   extractEmail(identity: string): string;
   identityViolation(identity: string, allowed: Set<string>): string;
   loadAllowlist(file?: string): Allowlist;
+  loginSet(config: unknown): Set<string>;
+  normalizeLogin(login: string): string;
   normalizeEmail(email: string): string;
 }
 
@@ -48,6 +51,8 @@ describe('contributor guard', () => {
     const allowlist = guard.loadAllowlist();
     expect(allowlist.emails.has('edelarencibiabaez@gmail.com')).toBe(true);
     expect(allowlist.emails.has('49699333+dependabot[bot]@users.noreply.github.com')).toBe(true);
+    expect(allowlist.logins.has('earenbaz80')).toBe(true);
+    expect(allowlist.logins.has('dependabot[bot]')).toBe(true);
   });
 
   it('normalizes emails and reads Git identities', () => {
@@ -88,6 +93,13 @@ describe('contributor guard', () => {
   it('rejects an allowlist file with no contributor emails', () => {
     const file = tempAllowlist({ contributors: [{ name: 'nobody', emails: [] }] });
     expect(() => guard.loadAllowlist(file)).toThrow('no allowed contributor emails');
+  });
+
+  it('normalizes GitHub logins case-insensitively and falls back to the name', () => {
+    expect(guard.normalizeLogin('  EarenBaz80 ')).toBe('earenbaz80');
+    expect(guard.loginSet({ contributors: [{ name: 'Octo Cat' }, { logins: ['Bot'] }] })).toEqual(
+      new Set(['octo cat', 'bot']),
+    );
   });
 
   it('builds the email set from both array and single-email configs', () => {

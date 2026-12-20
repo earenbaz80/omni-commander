@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-// Restricts commit authors and co-authors to the contributors the repository
-// owner has allowed in `.github/allowed-contributors.json`.
+// Restricts commit authors, co-authors, GitHub contributors and GitHub
+// collaborators to the people the repository owner has allowed in
+// `.github/allowed-contributors.json`.
 //
 // GitHub builds its Contributors list from every commit author and every
-// `Co-Authored-By` trailer. A rewritten history cannot fix that on its own: a
-// stray trailer or an unknown author on a new commit puts that name back in the
-// list. Both the commit-msg hook and the CI range check use this module, so the
-// allowlist is the single place to permit a new contributor.
+// `Co-Authored-By` trailer, and a login can also appear through collaborator
+// access. Both the commit-msg hook, the CI range check and the GitHub access
+// check use this module, so the allowlist is the single place to permit a new
+// contributor.
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -14,6 +15,12 @@ const ALLOWLIST_PATH = path.join(__dirname, '..', '.github', 'allowed-contributo
 
 function normalizeEmail(email) {
   return String(email || '')
+    .trim()
+    .toLowerCase();
+}
+
+function normalizeLogin(login) {
+  return String(login || '')
     .trim()
     .toLowerCase();
 }
@@ -27,10 +34,13 @@ function extractEmail(identity) {
   return '';
 }
 
+function contributorEntries(config) {
+  return Array.isArray(config) ? config : Array.isArray(config?.contributors) ? config.contributors : [];
+}
+
 function emailSet(config) {
-  const contributors = Array.isArray(config) ? config : Array.isArray(config?.contributors) ? config.contributors : [];
   const emails = new Set();
-  for (const contributor of contributors) {
+  for (const contributor of contributorEntries(config)) {
     if (!contributor || typeof contributor !== 'object') continue;
     const entries = Array.isArray(contributor.emails) ? contributor.emails : [contributor.email];
     for (const email of entries) {
@@ -41,11 +51,27 @@ function emailSet(config) {
   return emails;
 }
 
+// GitHub logins are case-insensitive. A config entry without `logins` falls
+// back to `name` so the two formats stay readable.
+function loginSet(config) {
+  const logins = new Set();
+  for (const contributor of contributorEntries(config)) {
+    if (!contributor || typeof contributor !== 'object') continue;
+    const entries = Array.isArray(contributor.logins) ? contributor.logins : [contributor.login ?? contributor.name];
+    for (const login of entries) {
+      const normalized = normalizeLogin(login);
+      if (normalized) logins.add(normalized);
+    }
+  }
+  return logins;
+}
+
 function loadAllowlist(file = ALLOWLIST_PATH) {
   const config = JSON.parse(fs.readFileSync(file, 'utf8'));
   const emails = emailSet(config);
+  const logins = loginSet(config);
   if (emails.size === 0) throw new Error(`no allowed contributor emails in ${file}`);
-  return { file, config, emails };
+  return { file, config, emails, logins };
 }
 
 // Returns '' when the identity is allowed, or the reason it is not.
@@ -86,5 +112,7 @@ module.exports = {
   extractEmail,
   identityViolation,
   loadAllowlist,
+  loginSet,
   normalizeEmail,
+  normalizeLogin,
 };

@@ -61,6 +61,26 @@ jobs:
         shell: bash
         run: echo "floor=$(node scripts/engines-floor.cjs)" >> "$GITHUB_OUTPUT"
 
+  github-access:
+    name: GitHub contributors and collaborators
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The commit checks stop unlisted authors in new history, but access can
+      # also be granted directly in GitHub (collaborators and invitations) or
+      # come from history that predates the allowlist. This asks the API for
+      # every account the repository exposes and fails on any one not listed.
+      - name: Reject contributors and collaborators outside the allowlist
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node scripts/check-github-access.cjs
+
   verify:
     name: Typecheck, lint, format and tests (Node ${{ matrix.node-version }})
     needs: engines
@@ -556,7 +576,7 @@ jobs:
     # it: a broken `.deb` blocks the cut instead of leaving a page that carries
     # half a version. `builds` is the job that runs `npm run build` and
     # Storybook; waiting for it keeps a tag from publishing after either failed.
-    needs: [verify, e2e, linux-packages, builds]
+    needs: [verify, e2e, linux-packages, builds, github-access]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-latest
     permissions:

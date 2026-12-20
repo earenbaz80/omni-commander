@@ -16,8 +16,11 @@ hook rejects these lines before a commit is created.
 Only identities in `.github/allowed-contributors.json` may author a commit or appear in
 a `Co-Authored-By` trailer. GitHub builds its Contributors list from both, so any other
 author or co-author would show up there. The commit-msg hook, `check-commit-messages.cjs`
-and CI reject unlisted identities. To allow another contributor, add their name and
-email addresses to that file in the same commit that uses them.
+and CI reject unlisted identities. The CI job `GitHub contributors and collaborators`
+asks the GitHub API for every contributor, collaborator and pending invitation and fails
+on any account whose login (or email, for anonymous contributors) is not listed. To allow
+another contributor, add their name, GitHub login in `logins`, and email addresses to that
+file in the same commit that uses them.
 
 ## Measuring the E2E suite
 
