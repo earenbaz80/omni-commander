@@ -63,7 +63,9 @@ jobs:
 
   github-access:
     name: GitHub contributors and collaborators
-    if: github.event_name != 'workflow_dispatch'
+    # Fork pull requests do not receive repository secrets, and a fork cannot
+    # invite collaborators to the base repository, so they skip this job.
+    if: github.event_name != 'workflow_dispatch' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -74,10 +76,14 @@ jobs:
       # also be granted directly in GitHub (collaborators and invitations) or
       # come from history that predates the allowlist. This asks the API for
       # every account the repository exposes and fails on any one not listed.
-      - name: Reject contributors and collaborators outside the allowlist
+      # ACCESS_AUDIT_TOKEN is a repository secret with Administration read (or
+      # a classic token with repo scope); it is what lets the check see pending
+      # invitations, which the default workflow token cannot read.
+      - name: Reject contributors, collaborators and invitations outside the allowlist
         shell: bash
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          ACCESS_AUDIT_TOKEN: ${{ secrets.ACCESS_AUDIT_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: node scripts/check-github-access.cjs
 

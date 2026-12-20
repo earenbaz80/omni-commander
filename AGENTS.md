@@ -18,9 +18,12 @@ a `Co-Authored-By` trailer. GitHub builds its Contributors list from both, so an
 author or co-author would show up there. The commit-msg hook, `check-commit-messages.cjs`
 and CI reject unlisted identities. The CI job `GitHub contributors and collaborators`
 asks the GitHub API for every contributor, collaborator and pending invitation and fails
-on any account whose login (or email, for anonymous contributors) is not listed. To allow
-another contributor, add their name, GitHub login in `logins`, and email addresses to that
-file in the same commit that uses them.
+on any account whose login (or email, for anonymous contributors) is not listed. Pending
+invitations are read with the repository secret `ACCESS_AUDIT_TOKEN`, which must be a token
+with Administration read (or a classic token with `repo` scope); the job fails if that secret
+is missing. Fork pull requests skip the job because they receive no secrets and cannot
+invite collaborators. To allow another contributor, add their name, GitHub login in
+`logins`, and email addresses to that file in the same commit that uses them.
 
 ## Measuring the E2E suite
 

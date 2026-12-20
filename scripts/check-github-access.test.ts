@@ -18,6 +18,7 @@ interface AccessGuard {
 interface Route {
   status?: number;
   body: unknown;
+  requiresBearer?: string;
 }
 
 const require = createRequire(import.meta.url);
@@ -28,7 +29,7 @@ const allowlist = {
   logins: new Set(['earenbaz80', 'dependabot[bot]']),
 };
 
-function runCli(apiUrl: string) {
+function runCli(apiUrl: string, env: Record<string, string> = {}) {
   return new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve) => {
     const child = spawn(process.execPath, [script], {
       env: {
@@ -36,6 +37,8 @@ function runCli(apiUrl: string) {
         GITHUB_API_URL: apiUrl,
         GITHUB_REPOSITORY: 'owner/repo',
         GITHUB_TOKEN: 'test-token',
+        ACCESS_AUDIT_TOKEN: 'admin-token',
+        ...env,
       },
     });
     let stdout = '';
@@ -54,6 +57,11 @@ async function withServer<T>(routes: Record<string, Route>, fn: (apiUrl: string)
     if (!route) {
       response.writeHead(404, { 'Content-Type': 'application/json' });
       response.end(JSON.stringify({ message: 'Not Found' }));
+      return;
+    }
+    if (route.requiresBearer && request.headers.authorization !== `Bearer ${route.requiresBearer}`) {
+      response.writeHead(403, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({ message: 'Resource not accessible by integration' }));
       return;
     }
     response.writeHead(route.status ?? 200, { 'Content-Type': 'application/json' });
@@ -107,18 +115,45 @@ describe('GitHub access guard', () => {
     ).toEqual(['anonymous contributor Someone <someone@example.com> is not on the allowlist']);
   });
 
-  it('passes the CLI when GitHub only lists allowed accounts', async () => {
+  it('passes the CLI when GitHub only lists allowed accounts and reads invitations with the audit token', async () => {
     const result = await withServer(
       {
         contributors: { body: [{ login: 'earenbaz80' }] },
         collaborators: { body: [{ login: 'earenbaz80' }] },
-        invitations: { status: 403, body: { message: 'Forbidden' } },
+        invitations: { body: [], requiresBearer: 'admin-token' },
       },
-      runCli,
+      (apiUrl) => runCli(apiUrl),
     );
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain('pending invitations not checked');
+    expect(result.stdout).toContain('checked 1 contributor(s), 1 collaborator(s), 0 invitation(s)');
     expect(result.stdout).toContain('only allowlisted accounts found (earenbaz80)');
+  });
+
+  it('fails the CLI when the audit token is missing', async () => {
+    const result = await withServer(
+      {
+        contributors: { body: [{ login: 'earenbaz80' }] },
+        collaborators: { body: [{ login: 'earenbaz80' }] },
+        invitations: { body: [] },
+      },
+      (apiUrl) => runCli(apiUrl, { ACCESS_AUDIT_TOKEN: '' }),
+    );
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('ACCESS_AUDIT_TOKEN is not set');
+  });
+
+  it('fails the CLI when the audit token cannot read invitations', async () => {
+    const result = await withServer(
+      {
+        contributors: { body: [{ login: 'earenbaz80' }] },
+        collaborators: { body: [{ login: 'earenbaz80' }] },
+        invitations: { body: [], requiresBearer: 'another-token' },
+      },
+      (apiUrl) => runCli(apiUrl),
+    );
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('invitations?');
+    expect(result.stderr).toContain('returned HTTP 403');
   });
 
   it('fails the CLI when GitHub lists a collaborator outside the allowlist', async () => {
@@ -126,9 +161,9 @@ describe('GitHub access guard', () => {
       {
         contributors: { body: [{ login: 'earenbaz80' }] },
         collaborators: { body: [{ login: 'earenbaz80' }, { login: 'later-intruder' }] },
-        invitations: { body: [] },
+        invitations: { body: [], requiresBearer: 'admin-token' },
       },
-      runCli,
+      (apiUrl) => runCli(apiUrl),
     );
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('collaborator "later-intruder"');
@@ -140,9 +175,9 @@ describe('GitHub access guard', () => {
       {
         contributors: { body: [{ login: 'earenbaz80' }, { login: 'extra-contributor' }] },
         collaborators: { body: [{ login: 'earenbaz80' }] },
-        invitations: { body: [] },
+        invitations: { body: [], requiresBearer: 'admin-token' },
       },
-      runCli,
+      (apiUrl) => runCli(apiUrl),
     );
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('contributor "extra-contributor"');
@@ -153,9 +188,9 @@ describe('GitHub access guard', () => {
       {
         contributors: { body: [{ login: 'earenbaz80' }] },
         collaborators: { body: [{ login: 'earenbaz80' }] },
-        invitations: { body: [{ invitee: { login: 'invited-person' } }] },
+        invitations: { body: [{ invitee: { login: 'invited-person' } }], requiresBearer: 'admin-token' },
       },
-      runCli,
+      (apiUrl) => runCli(apiUrl),
     );
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('pending invitation for "invited-person"');
@@ -166,9 +201,9 @@ describe('GitHub access guard', () => {
       {
         contributors: { body: [{ login: 'earenbaz80' }] },
         collaborators: { status: 500, body: { message: 'boom' } },
-        invitations: { body: [] },
+        invitations: { body: [], requiresBearer: 'admin-token' },
       },
-      runCli,
+      (apiUrl) => runCli(apiUrl),
     );
     expect(result.status).toBe(2);
     expect(result.stderr).toContain('returned HTTP 500');

@@ -2,14 +2,19 @@
 // Fails when the GitHub repository lists a contributor, collaborator or pending
 // invitation whose account is not allowed in `.github/allowed-contributors.json`.
 //
-// Usage: GITHUB_REPOSITORY=owner/repo GITHUB_TOKEN=... node scripts/check-github-access.cjs
-// GITHUB_API_URL overrides the API base (used by the tests).
+// Usage: GITHUB_REPOSITORY=owner/repo GITHUB_TOKEN=...
+//        ACCESS_AUDIT_TOKEN=... node scripts/check-github-access.cjs
+// GITHUB_TOKEN reads contributors and collaborators. ACCESS_AUDIT_TOKEN must be
+// a token with administration read (or a classic token with repo scope) so the
+// pending invitations can be read too. GITHUB_API_URL overrides the API base
+// (used by the tests).
 const path = require('node:path');
 const { loadAllowlist, normalizeEmail, normalizeLogin } = require(path.join(__dirname, 'contributor-guard.cjs'));
 
 const API_URL = (process.env.GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, '');
 const REPOSITORY = process.env.GITHUB_REPOSITORY || '';
 const TOKEN = process.env.GITHUB_TOKEN || '';
+const AUDIT_TOKEN = process.env.ACCESS_AUDIT_TOKEN || '';
 
 function accessViolations({ contributors = [], collaborators = [], invitations = [] }, allowlist) {
   const problems = [];
@@ -57,21 +62,18 @@ function accessViolations({ contributors = [], collaborators = [], invitations =
   return problems;
 }
 
-async function fetchAll(pathName, query, { allowForbidden = false } = {}) {
+async function fetchAll(pathName, query, token) {
   const results = [];
   for (let page = 1; page <= 50; page += 1) {
     const url = `${API_URL}/repos/${REPOSITORY}/${pathName}?per_page=100&page=${page}${query}`;
     const response = await fetch(url, {
       headers: {
         Accept: 'application/vnd.github+json',
-        Authorization: `Bearer ${TOKEN}`,
+        Authorization: `Bearer ${token}`,
         'User-Agent': 'omni-commander-contributor-guard',
         'X-GitHub-Api-Version': '2022-11-28',
       },
     });
-    if (allowForbidden && (response.status === 403 || response.status === 404)) {
-      return { skipped: true, items: [] };
-    }
     if (!response.ok) {
       const body = (await response.text()).slice(0, 200);
       throw new Error(`GET ${url} returned HTTP ${response.status}: ${body}`);
@@ -81,41 +83,34 @@ async function fetchAll(pathName, query, { allowForbidden = false } = {}) {
     results.push(...data);
     if (data.length < 100) break;
   }
-  return { skipped: false, items: results };
+  return results;
 }
 
 async function main() {
   if (!REPOSITORY) throw new Error('GITHUB_REPOSITORY is not set (expected owner/repo)');
-  const allowlist = loadAllowlist();
-  const contributors = await fetchAll('contributors', '&anon=1');
-  const collaborators = await fetchAll('collaborators', '&affiliation=all');
-  // Pending invitations need Administration read; the default workflow token
-  // often cannot see them, so a refusal is reported and does not fail a run.
-  // Accepted invitees appear as collaborators and are always checked.
-  const invitations = await fetchAll('invitations', '', { allowForbidden: true });
-  if (invitations.skipped) {
-    console.log('github-access: pending invitations not checked (the token cannot list repository invitations).');
+  if (!AUDIT_TOKEN) {
+    throw new Error(
+      'ACCESS_AUDIT_TOKEN is not set; add a repository secret with Administration read (or repo scope) so pending invitations are checked',
+    );
   }
+  const allowlist = loadAllowlist();
+  const contributors = await fetchAll('contributors', '&anon=1', TOKEN);
+  const collaborators = await fetchAll('collaborators', '&affiliation=all', TOKEN);
+  const invitations = await fetchAll('invitations', '', AUDIT_TOKEN);
 
-  const problems = accessViolations(
-    { contributors: contributors.items, collaborators: collaborators.items, invitations: invitations.items },
-    allowlist,
-  );
+  const problems = accessViolations({ contributors, collaborators, invitations }, allowlist);
   if (problems.length > 0) {
-    console.error(`github-access: ${problems.length} GitHub contributor or collaborator problem(s) found:`);
+    console.error(`github-access: ${problems.length} GitHub contributor, collaborator or invitation problem(s) found:`);
     for (const problem of problems) console.error(`  ${problem}`);
     console.error('Remove the access in GitHub or add the account to .github/allowed-contributors.json if allowed.');
     process.exit(1);
   }
 
   const accounts = [
-    ...new Set(
-      [...contributors.items, ...collaborators.items].map((entry) => entry?.login).filter((login) => Boolean(login)),
-    ),
+    ...new Set([...contributors, ...collaborators].map((entry) => entry?.login).filter((login) => Boolean(login))),
   ].sort();
   console.log(
-    `github-access: checked ${contributors.items.length} contributor(s), ${collaborators.items.length} collaborator(s)` +
-      `${invitations.skipped ? '' : `, ${invitations.items.length} invitation(s)`}; only allowlisted accounts found` +
+    `github-access: checked ${contributors.length} contributor(s), ${collaborators.length} collaborator(s), ${invitations.length} invitation(s); only allowlisted accounts found` +
       `${accounts.length ? ` (${accounts.join(', ')})` : ''}.`,
   );
 }
