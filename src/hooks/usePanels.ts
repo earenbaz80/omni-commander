@@ -183,19 +183,23 @@ export function usePanels(deps: PanelDeps) {
       if (hasRealDrive) return prev;
       return {
         ...prev,
-        tabs: prev.tabs.map((tab) =>
-          tab.driveId === ''
-            ? {
-                ...tab,
-                driveId: firstDrive.id,
-                currentPath: firstDrive.root,
-                history: [firstDrive.root],
-                historyIndex: 0,
-                selectedIds: [],
-                focusedIndex: 0,
-              }
-            : tab,
-        ),
+        tabs: prev.tabs.map((tab) => {
+          if (tab.driveId !== '') return tab;
+          // A path typed while the drive list was still loading must survive
+          // hydration; otherwise the panel silently jumps back to the root.
+          const typedPath = tab.currentPath.trim();
+          const drive = (typedPath && driveForPath(drives, typedPath)) || firstDrive;
+          const path = typedPath || drive.root;
+          return {
+            ...tab,
+            driveId: drive.id,
+            currentPath: path,
+            history: [path],
+            historyIndex: 0,
+            selectedIds: [],
+            focusedIndex: 0,
+          };
+        }),
       };
     };
     setLeftPanel(hydrateEmptyDrive);
