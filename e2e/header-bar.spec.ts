@@ -12,6 +12,9 @@ import { BOOT_TIMEOUT_MS } from './support/boot';
  * checks what is painted at the first item's centre, so a clipped dropdown
  * fails even though it has a size and is not `display: none`.
  *
+ * With hover-open enabled, moving onto a title opens its menu; clicking that
+ * same title must confirm it instead of toggling it shut under the pointer.
+ *
  * The fullscreen button used to call the HTML Fullscreen API, which the session
  * denies; the window only enters fullscreen when the renderer asks the main
  * process. That bridge only exists in Electron, so the native case runs against
@@ -72,6 +75,25 @@ test('the header menu opens a dropdown that is actually painted, not clipped', a
     hit.hitInsideMenu,
     `the first item is clipped or covered: elementFromPoint returned ${hit.hit ?? 'nothing'}`,
   ).toBe(true);
+});
+
+test('a menu opened by hover stays open when its title is clicked', async ({ page }) => {
+  test.setTimeout(120000);
+  await seedSettings(page, { language: 'es', menuBarHoverOpen: true });
+  await boot(page);
+
+  const title = page.getByRole('button', { name: 'Izquierda', exact: true }).first();
+  await title.hover();
+
+  const dropdown = page.locator('.nc-menu-dropdown');
+  await expect(dropdown).toHaveCount(1);
+  await expect(dropdown).toBeVisible();
+
+  // The pointer is already over the title when the click lands. It confirms
+  // what hover opened; it must not toggle the menu shut.
+  await title.click();
+  await expect(dropdown).toHaveCount(1);
+  await expect(dropdown).toBeVisible();
 });
 
 test.describe('native Electron fullscreen', () => {
