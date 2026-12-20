@@ -17,7 +17,7 @@
  * exactly the isolation the suite is built on. A process per test is slower, and
  * the only way to keep that promise.
  */
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -114,23 +114,46 @@ export async function launchPackagedWindow(appPath: string): Promise<PackagedWin
 
   const stop = async () => {
     const gone = () => child.exitCode !== null || child.signalCode !== null;
-    try {
-      // The whole tree: an Electron parent leaves helpers behind if only it dies.
-      // SIGTERM first, because an AppImage removes what it unpacked on a normal
-      // exit and a killed one leaves that copy behind -- ninety of those filled
-      // the runner's disk and the cases after them failed for it.
-      process.kill(-child.pid!, 'SIGTERM');
-    } catch {
-      // Already gone: nothing to clean up.
+    if (process.platform === 'win32') {
+      // Windows has no process groups to signal: ask taskkill for the whole tree,
+      // because an Electron parent leaves helpers behind if only it dies.
+      await new Promise<void>((resolve) => {
+        execFile('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], () => resolve());
+      });
+      const deadline = Date.now() + 5000;
+      while (!gone() && Date.now() < deadline) await sleep(100);
+      await sleep(500);
+    } else {
+      try {
+        // The whole tree: an Electron parent leaves helpers behind if only it dies.
+        // SIGTERM first, because an AppImage removes what it unpacked on a normal
+        // exit and a killed one leaves that copy behind -- ninety of those filled
+        // the runner's disk and the cases after them failed for it.
+        process.kill(-child.pid!, 'SIGTERM');
+      } catch {
+        // Already gone: nothing to clean up.
+      }
+      const deadline = Date.now() + 3000;
+      while (!gone() && Date.now() < deadline) await sleep(100);
+      try {
+        process.kill(-child.pid!, 'SIGKILL');
+      } catch {
+        // It exited on its own, which is the outcome this waits for.
+      }
     }
-    const deadline = Date.now() + 3000;
-    while (!gone() && Date.now() < deadline) await sleep(100);
-    try {
-      process.kill(-child.pid!, 'SIGKILL');
-    } catch {
-      // It exited on its own, which is the outcome this waits for.
+    // Windows releases a profile's handles a moment after the app exits.
+    for (let attempt = 0; attempt < 24; attempt++) {
+      try {
+        await rm(profile, { recursive: true, force: true });
+        break;
+      } catch (error) {
+        if (attempt === 23) {
+          console.warn(`could not remove the packaged profile: ${String(error)}`);
+          break;
+        }
+        await sleep(250);
+      }
     }
-    await rm(profile, { recursive: true, force: true }).catch(() => {});
   };
 
   const tail = () => log.join('').split('\n').slice(-TAIL_LINES).join('\n');

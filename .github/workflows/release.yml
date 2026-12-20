@@ -420,6 +420,23 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+      # The native fullscreen check cannot run in Chromium: the button asks the
+      # Electron main process for it. Package the unpacked Windows app and run
+      # the header spec against that window, where the bridge and the real
+      # window state exist. The unpacked build skips the installer and keeps the
+      # job short while still loading the app through Electron and its asar.
+      - name: Build the Electron app for the native-window check
+        run: npm run build:electron
+
+      - name: Package the unpacked Windows app
+        run: npx electron-builder --win --dir --publish never
+
+      - name: End-to-end tests against the packaged Electron window
+        timeout-minutes: 15
+        env:
+          OMNI_PACKAGED_APP: release/win-unpacked/OmniCommander Pro.exe
+        run: npx playwright test e2e/header-bar.spec.ts --config=playwright.packaged.config.ts
+
       # A failing spec says which one broke; the trace says what the page was
       # doing, and only exists for the run that failed.
       - name: Keep the trace of a failed run
